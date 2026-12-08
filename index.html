@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>그림·주제로 영상 만들기</title>
+<title>그림과비디오생성툴</title>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎬</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap">
@@ -23,11 +23,23 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.two{grid-template-columns:1fr}.scene .ctl{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head><body>
-<header><h1>🎬 그림·주제로 영상 만들기<small>사진·영상 + 주제 → AI 구성 → 말로 수정 → MP4</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
+<header><h1>🎬 그림과비디오생성툴<small>NAI·WaveSpeed·Grok·Meta·OpenRouter·무료 HF로 그림/영상 생성 → AI 구성 → 말로 수정 → MP4</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
 <main>
 <section class="panel drawer" id="settings">
   <h2>⚙️ 설정 <span class="muted">(이 기기에만 저장 · 저장소에는 키가 없음)</span></h2>
-  <label>OpenRouter 키</label><input type="password" id="orKey" placeholder="sk-or-..." autocomplete="off">
+  <div id="vaultBar" class="row" style="align-items:center;gap:8px"></div>
+  <details style="margin-top:8px"><summary>키 직접 넣기 (금고 대신 · 이 기기에만)</summary>
+    <div class="row">
+      <div><label>OpenRouter</label><input type="password" id="orKey" placeholder="sk-or-..." autocomplete="off"></div>
+      <div><label>NovelAI</label><input type="password" id="naiKey" placeholder="pst-..." autocomplete="off"></div>
+      <div><label>WaveSpeed</label><input type="password" id="wsKey" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <div><label>xAI</label><input type="password" id="xaiKey" placeholder="xai-..." autocomplete="off"></div>
+      <div><label>Meta</label><input type="password" id="metaKey" autocomplete="off"></div>
+      <div><label>Hugging Face (선택 · 무료 Space 대기열)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div>
+    </div>
+  </details>
   <div class="row">
     <div><label>모델 (주)</label><input type="text" id="model" list="modelList"></div>
     <div><label>무료 대체 모델</label><input type="text" id="fallback" list="modelList"></div>
@@ -36,10 +48,35 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
   <div class="row">
     <div><label>해상도</label><select id="res"><option value="720">720p (권장)</option><option value="540">540p (빠름)</option><option value="1080">1080p (느림)</option></select></div>
     <div><label>초당 프레임</label><select id="fps"><option>24</option><option>30</option></select></div>
-    <div><label>Hugging Face 토큰 (선택 · AI 움직임 대기열용)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div>
+    <div><label>세션 지출 한도 ($) — 넘으면 유료 호출 막음</label><input type="number" id="cap" step="0.1" min="0"></div>
   </div>
   <label class="chip" style="margin-top:10px"><input type="checkbox" id="vision" checked> 🖼 AI가 그림을 보고 구성 (작은 썸네일만 보냄)</label>
-  <p class="muted">누적 OpenRouter 사용액(이 기기): <b id="spend">$0</b></p>
+  <p class="muted">💸 <b id="spendLine"></b> · 누적(이 기기) <b id="spend">$0</b></p>
+</section>
+
+<section class="panel">
+  <h2>📝 내 주문 <span class="muted">(모든 생성 프롬프트·영상 구성에 들어감 · 이 기기에 저장)</span></h2>
+  <details><summary>열기 / 고치기</summary>
+    <textarea id="orders" style="min-height:170px"></textarea>
+    <div class="row" style="margin-top:6px"><button id="saveOrders">💾 저장</button><button class="ghost" id="resetOrders">기본값으로</button></div>
+  </details>
+</section>
+
+<section class="panel" id="genPanel">
+  <h2>🎨 생성 <span class="muted" id="genSpend"></span></h2>
+  <div class="row">
+    <div style="flex:2"><label>엔진 (1회 비용)</label><select id="genEngine"></select></div>
+    <div><label>화면비</label><select id="genAspect"><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select></div>
+    <div id="genSrcBox"><label>원본 그림 (재료 번호)</label><select id="genSrc"></select></div>
+    <div id="genDurBox"><label>영상 길이(초)</label><input type="number" id="genDur" value="5" min="3" max="15"></div>
+  </div>
+  <label>아이디어 (한국어로 대충)</label>
+  <div class="row"><input type="text" id="genIdea" placeholder="예: 비 오는 밤 창가의 성숙한 여인, 유화풍" style="flex:4"><button class="ghost" id="btnWrite" style="flex:0 0 auto">✍️ AI 프롬프트 쓰기</button></div>
+  <label>프롬프트 <span class="muted" id="genSyntax"></span></label><textarea id="genPrompt" style="min-height:80px"></textarea>
+  <details id="genNegBox"><summary>네거티브 (NAI · preset21 기본값)</summary><textarea id="genNeg" style="min-height:70px"></textarea></details>
+  <div class="row" style="margin-top:8px;align-items:center"><label class="chip" style="margin:0"><input type="checkbox" id="genNude"> 노출 허용 (네거티브에서 nude/naked만 뺌)</label><div class="muted" id="genInfo" style="flex:2"></div><button id="btnGen" style="flex:0 0 auto">🎨 생성</button></div>
+  <div class="media" id="genOut"></div>
+  <p class="muted">RunPod(자체 GPU)은 이 웹 도구에 넣지 않았어 — 봇에서만 씀. 결과는 아래 “1. 재료”에 자동으로 들어가서 바로 영상 구성에 쓸 수 있어.</p>
 </section>
 
 <div class="two">
@@ -84,10 +121,16 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
   <div id="chatLog"></div>
   <div class="row"><input type="text" id="chatIn" placeholder="예: 3번 장면 길게 / 자막 더 크게 / 전부 줌인으로 / 마지막에 '감사합니다' 자막" style="flex:4"><button id="btnChat" style="flex:0 0 auto">보내기</button></div>
 </section>
-<p class="muted" style="text-align:center">모든 편집과 렌더링은 이 브라우저 안에서만 함 · 올린 파일은 서버로 안 감 (AI에는 작은 썸네일·글만 보냄 · AI 움직임은 Hugging Face 무료 Space로 그림 1장을 보냄)</p>
+<p class="muted" style="text-align:center">모든 편집과 렌더링은 이 브라우저 안에서만 함 · 올린 파일은 서버로 안 감 (AI에는 작은 썸네일·글만 보냄 · 생성·AI 움직임을 누르면 고른 엔진 공급자에게 프롬프트와 그림 1장을 보냄)</p>
 </main>
 <script src="assets/vendor/ffmpeg/ffmpeg.js"></script>
+<script src="assets/keys.enc.js"></script>
+<script src="assets/vault.js"></script>
+<script src="assets/spend.js"></script>
+<script src="assets/orders.js"></script>
 <script src="assets/or.js"></script>
+<script src="assets/preset21.js"></script>
+<script src="assets/gen.js"></script>
 <script src="assets/render.js"></script>
 <script src="assets/app.js"></script>
 </body></html>
