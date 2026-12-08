@@ -1,0 +1,2 @@
+ffmpeg.js, 814.ffmpeg.js: @ffmpeg/ffmpeg 0.12.15 (MIT, https://github.com/ffmpegwasm/ffmpeg.wasm).
+ffmpeg-core 0.12.10 (ffmpeg, LGPL/GPL) is loaded at runtime from cdn.jsdelivr.net, not stored here.

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>그림·주제로 영상 만들기</title>
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎬</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.media{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-top:8px}
+.media .m{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.media .m img,.media .m video{width:100%;height:100%;object-fit:cover}.media .m span{position:absolute;left:4px;top:4px;background:#000a;border-radius:6px;padding:0 6px;font-size:12px}
+.media .m button{position:absolute;right:3px;top:3px;padding:0 7px;background:#000a;color:#fff;font-weight:400}
+.scene{display:grid;grid-template-columns:78px 1fr;gap:10px;background:#0c0e12;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
+.scene .pic{width:78px;height:78px;border-radius:8px;overflow:hidden;background:#000}.scene .pic img,.scene .pic video{width:100%;height:100%;object-fit:cover}
+.scene .ctl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.scene .ctl>*{min-width:0}.scene textarea{min-height:44px;margin-top:6px}
+.scene .ops{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.scene .ops button{padding:4px 9px;font-size:12px}
+.scene select,.scene input{padding:6px;font-size:13px}
+#chatLog{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.msg{padding:8px 11px;border-radius:12px;max-width:85%;white-space:pre-wrap;font-size:14px}.msg.me{align-self:flex-end;background:#2b2410;color:#ffe8b0}.msg.ai{align-self:flex-start;background:#18202b}
+.stage{display:flex;justify-content:center;background:#000;border-radius:12px;padding:8px}#cv{max-width:100%;max-height:70vh;border-radius:8px;background:#111}
+progress{width:100%;height:12px;accent-color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.two{grid-template-columns:1fr}.scene .ctl{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head><body>
+<header><h1>🎬 그림·주제로 영상 만들기<small>사진·영상 + 주제 → AI 구성 → 말로 수정 → MP4</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
+<main>
+<section class="panel drawer" id="settings">
+  <h2>⚙️ 설정 <span class="muted">(이 기기에만 저장 · 저장소에는 키가 없음)</span></h2>
+  <label>OpenRouter 키</label><input type="password" id="orKey" placeholder="sk-or-..." autocomplete="off">
+  <div class="row">
+    <div><label>모델 (주)</label><input type="text" id="model" list="modelList"></div>
+    <div><label>무료 대체 모델</label><input type="text" id="fallback" list="modelList"></div>
+  </div>
+  <datalist id="modelList"><option value="google/gemini-2.5-flash-lite"><option value="google/gemini-3.1-flash-lite"><option value="deepseek/deepseek-v3.2"><option value="google/gemma-4-26b-a4b-it:free"><option value="nvidia/nemotron-3.5-super-vl:free"></datalist>
+  <div class="row">
+    <div><label>해상도</label><select id="res"><option value="720">720p (권장)</option><option value="540">540p (빠름)</option><option value="1080">1080p (느림)</option></select></div>
+    <div><label>초당 프레임</label><select id="fps"><option>24</option><option>30</option></select></div>
+    <div><label>Hugging Face 토큰 (선택 · AI 움직임 대기열용)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div>
+  </div>
+  <label class="chip" style="margin-top:10px"><input type="checkbox" id="vision" checked> 🖼 AI가 그림을 보고 구성 (작은 썸네일만 보냄)</label>
+  <p class="muted">누적 OpenRouter 사용액(이 기기): <b id="spend">$0</b></p>
+</section>
+
+<div class="two">
+<section class="panel">
+  <h2>1. 재료</h2>
+  <div class="row">
+    <div><label>그림 · 영상 클립 (여러 개)</label><input type="file" id="files" accept="image/*,video/*" multiple></div>
+    <div><label>배경음악 (선택)</label><input type="file" id="music" accept="audio/*"></div>
+  </div>
+  <div class="media" id="mediaList"></div>
+  <p class="muted" id="musicInfo"></p>
+</section>
+<section class="panel">
+  <h2>2. 주제 · 대본</h2>
+  <textarea id="topic" placeholder="예: 가을 산책 브이로그, 따뜻하고 잔잔하게. 대본을 그대로 넣어도 됨."></textarea>
+  <div class="row">
+    <div><label>길이(초)</label><input type="number" id="len" value="15" min="5" max="300"></div>
+    <div><label>&nbsp;</label><label class="chip" style="margin:0"><input type="checkbox" id="lockLen" checked> 🔒 수정해도 전체 길이 유지</label></div>
+    <div><label>화면비</label><select id="aspect"><option value="9:16">9:16 세로 (쇼츠)</option><option value="16:9">16:9 가로</option><option value="1:1">1:1</option></select></div>
+  </div>
+  <div class="row" style="margin-top:10px;align-items:center"><div class="muted" id="estimate" style="flex:2"></div><button id="btnPlan" style="flex:0 0 auto">✨ AI 구성 만들기</button></div>
+</section>
+</div>
+
+<section class="panel">
+  <h2>3. 타임라인 <span class="muted" id="total"></span></h2>
+  <div class="two">
+    <div id="timeline"><p class="muted">AI 구성을 만들면 여기에 장면이 나와. 직접 고쳐도 되고, 아래 채팅으로 말해도 돼.</p></div>
+    <div>
+      <div class="stage"><canvas id="cv" width="720" height="1280"></canvas></div>
+      <div class="row" style="margin-top:8px"><button class="ghost" id="btnPlay">▶ 미리보기</button><button id="btnRender">🎞 MP4 만들기</button></div>
+      <progress id="prog" value="0" max="1" style="margin-top:8px;display:none"></progress>
+      <p class="muted" id="renderInfo"></p>
+      <video id="out" controls playsinline style="width:100%;display:none;border-radius:10px;margin-top:6px"></video>
+      <a id="dl" style="display:none;color:var(--acc2)" download="video.mp4">⬇ MP4 내려받기</a>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>4. 말로 수정</h2>
+  <div id="chatLog"></div>
+  <div class="row"><input type="text" id="chatIn" placeholder="예: 3번 장면 길게 / 자막 더 크게 / 전부 줌인으로 / 마지막에 '감사합니다' 자막" style="flex:4"><button id="btnChat" style="flex:0 0 auto">보내기</button></div>
+</section>
+<p class="muted" style="text-align:center">모든 편집과 렌더링은 이 브라우저 안에서만 함 · 올린 파일은 서버로 안 감 (AI에는 작은 썸네일·글만 보냄 · AI 움직임은 Hugging Face 무료 Space로 그림 1장을 보냄)</p>
+</main>
+<script src="assets/vendor/ffmpeg/ffmpeg.js"></script>
+<script src="assets/or.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/app.js"></script>
+</body></html>
