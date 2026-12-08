@@ -1,4 +1,4 @@
-// 그림·주제로 영상 만들기 — 파일은 브라우저 밖으로 안 나감(AI에는 작은 썸네일만). 키는 localStorage에만.
+// 그림과비디오생성툴 — 편집·렌더는 브라우저 안. 생성은 고른 엔진 공급자로 직접. 키는 금고(PIN) 또는 이 기기 localStorage에만.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = (k, v) => v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v);
@@ -8,11 +8,13 @@ const S = { assets: [], music: null, plan: null, chat: [] };
 
 function bind(id, key, def = '') { const el = $('#' + id); el.value = store(key) ?? def; el.addEventListener('change', () => { store(key, el.value.trim()); estimate(); }); }
 function init() {
-  bind('orKey', 'or_key'); bind('model', 'vm_model', DEF.model); bind('fallback', 'vm_fallback', DEF.fallback); bind('hfKey', 'hf_key');
+  bind('orKey', 'or_key'); bind('naiKey', 'key_novelai'); bind('wsKey', 'key_wavespeed'); bind('xaiKey', 'key_xai'); bind('metaKey', 'key_meta'); bind('hfKey', 'hf_key');
+  bind('model', 'vm_model', DEF.model); bind('fallback', 'vm_fallback', DEF.fallback); bind('cap', 'spend_cap', '1');
   bind('res', 'vm_res', '720'); bind('fps', 'vm_fps', '24');
   $('#vision').checked = store('vm_vision') !== '0'; $('#vision').onchange = e => { store('vm_vision', e.target.checked ? '1' : '0'); estimate(); };
   $('#btnSettings').onclick = () => $('#settings').classList.toggle('open');
-  if (!OR.key()) $('#settings').classList.add('open');
+  if (!getKey('openrouter')) $('#settings').classList.add('open');
+  paintVault(); window.onSpendChange = showSpend; ORDERS.bind('orders', 'saveOrders', 'resetOrders', t => say('ai', t)); initGen();
   $('#files').onchange = e => addFiles([...e.target.files]);
   $('#music').onchange = e => { S.music = e.target.files[0] || null; $('#musicInfo').textContent = S.music ? '🎵 ' + S.music.name : ''; };
   $('#btnPlan').onclick = makePlan; $('#btnChat').onclick = sendChat; $('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); };
@@ -21,7 +23,7 @@ function init() {
   $('#aspect').onchange = () => { if (S.plan) { S.plan.aspect = $('#aspect').value; drawTimeline(); } sizeCanvas(); };
   showSpend(); estimate(); sizeCanvas();
 }
-const showSpend = () => $('#spend').textContent = '$' + (+store('or_spend') || 0).toFixed(4);
+const showSpend = () => { $('#spend').textContent = '$' + (+store('or_spend') || 0).toFixed(4); $('#spendLine').textContent = SPEND.text(); $('#genSpend').textContent = '💸 ' + SPEND.text(); };
 async function estimate() {
   const n = S.assets.length || 3, e = await OR.estimate($('#model').value || DEF.model, 1800 + $('#topic').value.length + ($('#vision').checked ? n * 650 : 0), 120 + n * 90);
   $('#estimate').textContent = `예상 1회: ~${e.inTok.toLocaleString()}+${e.outTok} 토큰 ≈ $${e.usd.toFixed(4)}`;
@@ -51,7 +53,9 @@ async function addFiles(files) {
   drawMedia(); estimate(); if (S.plan) drawTimeline();
 }
 function drawMedia() {
-  $('#mediaList').innerHTML = S.assets.map((a, i) => `<div class="m"><img src="${a.thumb}"><span>${i + 1}${a.type === 'video' ? ' 🎞' : ''}</span></div>`).join('');
+  $('#mediaList').innerHTML = S.assets.map((a, i) => `<div class="m"><img src="${a.thumb}"><span>${i + 1}${a.type === 'video' ? ' 🎞' : ''}</span>${a.type === 'image' ? `<button title="이 그림을 영상으로" data-i2v="${i}">🎞</button>` : ''}</div>`).join('');
+  $('#mediaList').querySelectorAll('[data-i2v]').forEach(b => b.onclick = () => toVideo(+b.dataset.i2v));
+  fillGenSrc();
 }
 
 // ---------- AI 구성 ----------
@@ -78,7 +82,7 @@ function normalize(p, target) {
   return p;
 }
 async function askAI(userText, sysExtra) {
-  const sys = `너는 숏폼 영상 편집자다. 사용자의 그림/영상 재료로 장면 구성표를 JSON으로 만든다. 형식: ${SCHEMA}\n규칙: media는 재료 번호(0부터). 가능하면 모든 재료를 한 번 이상 쓴다. 영상 재료의 duration은 그 길이 이하. 자막은 자연스러운 한국어, 장면마다 18자 안팎. JSON만 출력.${sysExtra || ''}`;
+  const sys = `너는 숏폼 영상 편집자다. 사용자의 그림/영상 재료로 장면 구성표를 JSON으로 만든다. 형식: ${SCHEMA}\n규칙: media는 재료 번호(0부터). 가능하면 모든 재료를 한 번 이상 쓴다. 영상 재료의 duration은 그 길이 이하. 자막은 자연스러운 한국어, 장면마다 18자 안팎. JSON만 출력.${ORDERS.block()}${sysExtra || ''}`;
   const content = [{ type: 'text', text: userText }, ...visionParts()];
   const r = await OR.chat({ models: [$('#model').value || DEF.model, $('#fallback').value || DEF.fallback], title: 'VideoMaker', max_tokens: 3000, messages: [{ role: 'system', content: sys }, { role: 'user', content }] });
   OR.addSpend(r.usage); showSpend(); return r;
@@ -176,23 +180,77 @@ async function render() {
 
 // ---------- AI 움직임 (무료 HF Space Wan 2.2 · SFW 전용) ----------
 async function wanMotion(i) {
-  const sc = S.plan.scenes[i], a = S.assets[sc.media];
-  if (!confirm('그림 1장을 Hugging Face 무료 Space(Wan 2.2)로 보내 5초 움직이는 영상을 만들어. SFW(건전한 그림)만 돼. 몇 분 걸릴 수 있고 대기열이 길면 실패할 수 있어. 할까?')) return;
-  say('ai', `🎞 ${i + 1}번 장면 AI 움직임 시작… (Wan 2.2 무료 Space)`);
+  const sc = S.plan.scenes[i], a = S.assets[sc.media]; if (!a || a.type !== 'image') return say('ai', '그림 장면만 AI 움직임이 돼');
+  const sel = GEN.find($('#genEngine').value), e = sel && sel.kind === 'i2v' ? sel : GEN.find('hf:wan');
+  say('ai', `🎞 ${i + 1}번 장면 AI 움직임 시작… (${e.name})`);
   try {
-    const { Client } = await import('https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js');
-    const opts = store('hf_key') ? { hf_token: store('hf_key') } : {};
-    const c = await Client.connect(WAN_SPACE, opts);
-    const AR = { '9:16': 'Portrait 9:16', '16:9': 'Landscape 16:9', '1:1': 'Square 1:1' }[S.plan.aspect] || 'Auto (keep source ratio)';
-    const NEG = 'overexposed, blurry, low quality, deformed face, identity drift, bad anatomy, extra fingers, warped body, flicker, text, watermark, nudity';
-    const prompt = 'subtle natural cinematic motion, gentle camera movement' + (sc.subtitle ? ', ' + sc.subtitle : '');
-    const res = await c.predict('/generate_video', [a.file, a.file, 'Single Image', prompt, 'Cinematic', 'Static', 'Medium', true, false, AR, 5, 16, 'Fast Preview', 6, NEG, 7, 42, true, 1.0, 1.0, 'UniPCMultistep', 3.0, true, false]);
-    const pick = x => x && (x.url || (x.video && x.video.url) || (typeof x === 'string' ? x : null));
-    const vurl = pick(res.data[1]) || pick(res.data[0]); if (!vurl) throw new Error('영상이 안 돌아왔어');
-    const blob = await (await fetch(vurl)).blob();
-    const asset = await loadAsset(new File([blob], `ai_${i + 1}.mp4`, { type: 'video/mp4' }));
+    const prompt = 'subtle natural cinematic motion, gentle handheld camera movement, vlog feel' + (sc.subtitle ? ', ' + sc.subtitle : '');
+    const out = await GEN.run(e, { prompt, aspect: S.plan.aspect, image: a.file, dur: 5 }, t => $('#genInfo').textContent = t);
+    const asset = await loadAsset(new File([out.blob], `ai_${i + 1}.mp4`, { type: 'video/mp4' }));
     S.assets.push(asset); sc.media = S.assets.length - 1; sc.motion = 'none'; sc.duration = Math.min(sc.duration, asset.dur);
-    drawMedia(); drawTimeline(); say('ai', `✓ ${i + 1}번 장면을 AI 영상(${asset.dur.toFixed(1)}초)으로 바꿨어`);
-  } catch (e) { say('ai', '⚠️ AI 움직임 실패: ' + (e.message || e) + ' (무료 Space는 대기열·하루 한도가 있어. 나중에 다시)'); }
+    drawMedia(); drawTimeline(); say('ai', `✓ ${i + 1}번 장면을 AI 영상(${asset.dur.toFixed(1)}초)으로 바꿨어 · $${out.cost.toFixed(3)}`);
+  } catch (e2) { say('ai', '⚠️ AI 움직임 실패: ' + (e2.message || e2)); }
 }
+
+// ---------- 🎨 생성 ----------
+function initGen() {
+  const sel = $('#genEngine');
+  sel.innerHTML = Object.entries(KIND_LABEL).map(([k, lab]) => `<optgroup label="${lab}">` + ENGINES.filter(e => e.kind === k).map(e => `<option value="${e.id}">${esc(e.name)} — ${e.costText || (e.cost ? '$' + engCost(e).toFixed(3) : '무료')}${e.key && !hasKey(e.key) ? ' (키 없음)' : ''}</option>`).join('') + '</optgroup>').join('');
+  sel.value = store('vm_engine') || 'nai'; if (!sel.value) sel.value = 'nai';
+  sel.onchange = () => { store('vm_engine', sel.value); genUI(); };
+  $('#genAspect').value = store('vm_gaspect') || '9:16'; $('#genAspect').onchange = () => store('vm_gaspect', $('#genAspect').value);
+  $('#genNeg').value = naiCompose('', false).negative;
+  $('#btnWrite').onclick = genWrite; $('#btnGen').onclick = genGo; $('#genDur').oninput = genUI;
+  window.onVaultChange = () => { const v = sel.value; initGen(); sel.value = v; genUI(); };
+  genUI(); fillGenSrc();
+}
+function genUI() {
+  const e = GEN.find($('#genEngine').value); if (!e) return;
+  $('#genSrcBox').style.display = e.kind === 'i2v' ? '' : 'none'; $('#genDurBox').style.display = e.kind === 'image' ? 'none' : '';
+  $('#genNegBox').style.display = e.id === 'nai' ? '' : 'none';
+  $('#genSyntax').textContent = e.id === 'nai' ? '(NAI 태그 · 앞뒤에 preset21 작가·품질 자동으로 붙음)' : e.kind === 'image' ? '(영어 자연어)' : '(영어 움직임 묘사 · handheld/vlog 포함 권장)';
+  const c = engCost(e, +$('#genDur').value); $('#genInfo').textContent = `이번 1회 ≈ ${c ? '$' + c.toFixed(3) : '무료'} · ${e.sfw ? 'SFW 전용' : '성인 허용'}${e.key && !hasKey(e.key) ? ' · ⚠️ 키 없음' : ''}`;
+}
+function fillGenSrc() {
+  const s = $('#genSrc'); if (!s) return; const v = s.value;
+  s.innerHTML = S.assets.map((a, i) => a.type === 'image' ? `<option value="${i}">${i + 1}번 ${esc(a.name).slice(0, 30)}</option>` : '').join('') || '<option value="">(그림 재료 없음)</option>';
+  if (v) s.value = v;
+}
+function toVideo(i) {
+  const e = GEN.find($('#genEngine').value); if (!e || e.kind !== 'i2v') $('#genEngine').value = 'hf:wan';
+  genUI(); fillGenSrc(); $('#genSrc').value = String(i); $('#genPanel').scrollIntoView({ behavior: 'smooth' });
+  if (!$('#genPrompt').value) $('#genPrompt').value = 'slow natural motion, soft breathing, hair moving gently, handheld camera slowly pushing in, vlog feel, keep face, outfit and pose consistent';
+}
+async function genWrite() {
+  const e = GEN.find($('#genEngine').value), idea = $('#genIdea').value.trim(); if (!idea) return $('#genInfo').textContent = '아이디어를 먼저 적어 줘';
+  $('#btnWrite').disabled = true; $('#genInfo').textContent = '✍️ 프롬프트 쓰는 중…';
+  try {
+    const r = await GEN.write(e, idea, $('#genAspect').value);
+    $('#genPrompt').value = r.prompt || ''; $('#genNude').checked = !!r.nudity && !e.sfw;
+    if (e.id === 'nai') $('#genNeg').value = naiCompose('', $('#genNude').checked).negative;
+    $('#genInfo').textContent = '✓ ' + (r.note || '프롬프트 완성') + ' · ' + OR.costText(r.usage);
+  } catch (x) { $('#genInfo').textContent = '⚠️ ' + (x.message || x); }
+  $('#btnWrite').disabled = false;
+}
+async function genGo() {
+  const e = GEN.find($('#genEngine').value); let prompt = $('#genPrompt').value.trim(), negative = $('#genNeg').value.trim();
+  if (!prompt) return $('#genInfo').textContent = '프롬프트가 비었어 (✍️ AI 프롬프트 쓰기를 눌러도 돼)';
+  const o = { aspect: $('#genAspect').value, dur: +$('#genDur').value || 5 };
+  if (e.id === 'nai') { const c = naiCompose(prompt, $('#genNude').checked); o.prompt = c.prompt; o.negative = negative ? (negative.includes('child, loli') ? negative : negative + ', ' + PRESET21.hard_stop) : c.negative; }
+  else o.prompt = prompt + (e.sfw ? '' : '. All characters are adults aged 21+.');
+  if (e.kind === 'i2v') { const a = S.assets[+$('#genSrc').value]; if (!a || a.type !== 'image') return $('#genInfo').textContent = '원본 그림을 골라 줘 (재료에 그림이 있어야 해)'; o.image = a.file; }
+  $('#btnGen').disabled = true; const t0 = Date.now(); $('#genInfo').textContent = `🎨 ${e.name} 생성 중…`;
+  try {
+    const out = await GEN.run(e, o, t => $('#genInfo').textContent = '⏳ ' + t);
+    const isV = e.kind !== 'image', ext = isV ? 'mp4' : (out.blob.type.includes('png') ? 'png' : 'jpg');
+    const f = new File([out.blob], `gen_${e.id.replace(/[^a-z0-9]+/gi, '_')}_${Date.now()}.${ext}`, { type: isV ? 'video/mp4' : (out.blob.type || 'image/png') });
+    const asset = await loadAsset(f); asset.gen = { engine: e.id, prompt: o.prompt, cost: out.cost, meta: out.meta }; S.assets.push(asset); drawMedia(); estimate(); if (S.plan) drawTimeline();
+    const url = URL.createObjectURL(f);
+    $('#genOut').insertAdjacentHTML('afterbegin', `<div class="m">${isV ? `<video src="${url}" muted loop autoplay playsinline></video>` : `<img src="${url}">`}<span>${S.assets.length}</span><a class="gdl" href="${url}" download="${f.name}" style="position:absolute;right:4px;bottom:4px;background:#000a;border-radius:6px;padding:0 6px;color:#fff">⬇</a></div>`);
+    $('#genInfo').textContent = `✓ 완료 ${Math.round((Date.now() - t0) / 1000)}초 · $${out.cost.toFixed(3)} · 재료 ${S.assets.length}번으로 추가됨` + (out.meta && out.meta.nsfw_flag ? ' · (공급자 NSFW 표시)' : '');
+    window.__lastGen = { engine: e.id, cost: out.cost, type: f.type, size: f.size, name: f.name, prompt: o.prompt.slice(0, 4000), negative: o.negative || '' };
+  } catch (x) { $('#genInfo').textContent = '⚠️ ' + (x.message || x); window.__lastGen = { error: String(x.message || x) }; }
+  $('#btnGen').disabled = false;
+}
+
 init();
