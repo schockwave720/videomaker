@@ -23,11 +23,26 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.two{grid-template-columns:1fr}.scene .ctl{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head><body>
-<header><h1>🎬 그림과비디오생성툴<small>v3 · NAI·Krea·Civitai·Grok·Gemini·GPT·Poe·MiniMax·Meta·WaveSpeed·무료 HF·RunPod 그림/영상 → AI 구성 → 말로 수정 → MP4 · 기본 AI는 OpenRouter 자동 최신</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
+<header><h1>🎬 그림과비디오생성툴<small>v4 · 감독 AI → 모델 → 지시/참고 그림 → 생성 · NAI·Krea·Civitai·Grok·Gemini·GPT·Poe·MiniMax·Meta·WaveSpeed·무료 HF·RunPod 그림/영상 → AI 구성 → 말로 수정 → MP4 · 기본 AI는 OpenRouter 자동 최신</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
 <main>
+<section class="panel" id="flow">
+  <div id="vaultBar" class="row" style="align-items:center;gap:8px;margin-bottom:10px"></div>
+  <h2>① 감독 AI 고르기 <span class="muted">(기본 = OpenRouter 자동 최신)</span></h2>
+  <div class="row"><select id="dirModel" style="flex:5"></select><button class="ghost" id="btnDirModels" title="최신 모델 목록 다시 확인">🔄</button></div><div class="muted" id="dirModelInfo"></div>
+  <h2 style="margin-top:16px">② 그림 · 영상 모델 <span class="muted">(기본 = 감독 AI가 고름)</span></h2>
+  <div class="row"><select id="dirEngine" style="flex:5"></select><select id="dirAspect" style="flex:1;min-width:110px"><option value="auto">화면비 자동</option><option value="9:16">9:16 세로</option><option value="16:9">16:9 가로</option><option value="1:1">1:1</option></select></div><div class="muted" id="dirEngInfo"></div>
+  <h2 style="margin-top:16px">③ 지시 · 참고 그림 <span class="muted">(글만 / 그림만 / 둘 다 OK)</span></h2>
+  <textarea id="dirText" placeholder="예: 비 오는 밤 네온 골목, 우산 쓴 여자 뒷모습, 세로 영상 5초 / 업로드한 그림을 유화 느낌으로 / (비워도 됨 — 참고 그림만)"></textarea>
+  <div id="dirDrop" class="drop">🖼 참고 그림을 여기에 끌어놓기 · 붙여넣기(Ctrl+V) · <button class="ghost" id="btnDirPick" type="button">파일 고르기</button> <span class="muted" id="dirRefInfo"></span><input type="file" id="dirFile" accept="image/*" multiple hidden></div>
+  <div id="dirRefs" class="media"></div>
+  <h2 style="margin-top:16px">④ 만들기 <span class="muted" id="flowSpend"></span></h2>
+  <div class="row" style="align-items:center"><button id="btnDirGo" style="flex:0 0 auto;font-size:16px;padding:12px 26px">🎬 만들기</button><span id="dirStatus" class="muted"></span></div>
+  <div id="dirReason" style="margin-top:8px;font-size:14px"></div>
+  <div id="dirOut" class="results"></div>
+</section>
+
 <section class="panel drawer" id="settings">
   <h2>⚙️ 설정 <span class="muted">(이 기기에만 저장 · 저장소에는 키가 없음)</span></h2>
-  <div id="vaultBar" class="row" style="align-items:center;gap:8px"></div>
   <details style="margin-top:8px"><summary>키 직접 넣기 (금고 대신 · 이 기기에만)</summary>
     <div class="row"><div><label>OpenRouter</label><input type="password" id="orKey" autocomplete="off" placeholder="sk-or-..."></div><div><label>NovelAI</label><input type="password" id="naiKey" autocomplete="off" placeholder="pst-..."></div><div><label>WaveSpeed</label><input type="password" id="wsKey" autocomplete="off"></div></div>
     <div class="row"><div><label>xAI</label><input type="password" id="xaiKey" autocomplete="off" placeholder="xai-..."></div><div><label>Meta</label><input type="password" id="metaKey" autocomplete="off"></div><div><label>Hugging Face (무료 Space 대기열)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div></div>
@@ -62,7 +77,8 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
   </details>
 </section>
 
-<section class="panel" id="genPanel">
+<details class="panel" id="adv"><summary style="font-weight:700">🧰 고급 — 엔진 하나씩 직접 · 시리즈 · RunPod · 타임라인 편집 · MP4 조립 (v3 기능 전부)</summary>
+<section class="panel" id="genPanel" style="margin-top:12px">
   <h2>🎨 생성 <span class="muted" id="genSpend"></span></h2>
   <div class="row">
     <div style="flex:2"><label>엔진 (1회 비용)</label><select id="genEngine"></select></div>
@@ -111,7 +127,7 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 
 <div class="two">
 <section class="panel">
-  <h2>1. 재료</h2>
+  <h2>A. 재료</h2>
   <div class="row">
     <div><label>그림 · 영상 클립 (여러 개)</label><input type="file" id="files" accept="image/*,video/*" multiple></div>
     <div><label>배경음악 (선택)</label><input type="file" id="music" accept="audio/*"></div>
@@ -120,7 +136,7 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
   <p class="muted" id="musicInfo"></p>
 </section>
 <section class="panel">
-  <h2>2. 주제 · 대본</h2>
+  <h2>B. 주제 · 대본</h2>
   <textarea id="topic" placeholder="예: 가을 산책 브이로그, 따뜻하고 잔잔하게. 대본을 그대로 넣어도 됨."></textarea>
   <div class="row">
     <div><label>길이(초)</label><input type="number" id="len" value="15" min="5" max="300"></div>
@@ -132,7 +148,7 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 </div>
 
 <section class="panel">
-  <h2>3. 타임라인 <span class="muted" id="total"></span></h2>
+  <h2>C. 타임라인 <span class="muted" id="total"></span></h2>
   <div class="two">
     <div id="timeline"><p class="muted">AI 구성을 만들면 여기에 장면이 나와. 직접 고쳐도 되고, 아래 채팅으로 말해도 돼.</p></div>
     <div>
@@ -148,10 +164,11 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 </section>
 
 <section class="panel">
-  <h2>4. 말로 수정</h2>
+  <h2>D. 말로 수정</h2>
   <div id="chatLog"></div>
   <div class="row"><input type="text" id="chatIn" placeholder="예: 3번 장면 길게 / 자막 더 크게 / 전부 줌인으로 / 마지막에 '감사합니다' 자막" style="flex:4"><button id="btnChat" style="flex:0 0 auto">보내기</button></div>
 </section>
+</details>
 <p class="muted" style="text-align:center">모든 편집과 렌더링은 이 브라우저 안에서만 함 · 올린 파일은 서버로 안 감 (AI에는 작은 썸네일·글만 보냄 · 생성·AI 움직임을 누르면 고른 엔진 공급자에게 프롬프트와 그림 1장을 보냄)</p>
 </main>
 <script src="assets/vendor/ffmpeg/ffmpeg.js"></script>
@@ -166,5 +183,7 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 <script src="assets/runpod.js"></script>
 <script src="assets/enforcer.js"></script>
 <script src="assets/render.js"></script>
+<script src="assets/director.js"></script>
+<script src="assets/flow.js"></script>
 <script src="assets/app.js"></script>
 </body></html>
