@@ -390,7 +390,8 @@ const GEN = {
     return { ...out, cost: paid };
   },
   // OpenRouter 자동 최신 모델로 엔진에 맞는 프롬프트 쓰기 (내 주문 반영)
-  async write(e, idea, aspect, extra, opt = {}) {
+  // 엔진별 프롬프트 규칙 (감독 AI도 같은 규칙을 씀)
+  rules(e) {
     const nai = e.syntax === 'nai', tags = e.syntax === 'tags', video = e.kind === 'i2v' || e.kind === 't2v';
     const rules = nai
       ? 'NovelAI V5용 영어 Danbooru 태그를 쉼표로. 순서: 인원 태그(1girl 등) → 장면·인물·의상·몸·조명·배경·분위기 (디테일 태그 60개 이상). 작가·화풍 태그(oil painting, photorealistic, preset21, artist:)와 품질 태그는 쓰지 마 (앱이 고른 화풍 프리셋을 앞뒤에 붙임). 강조는 {태그}, 약화는 [태그]. (tag:1.2) 같은 SD식 가중치 금지. masterpiece/best quality/4k 금지. 음모가 보이면 {black pubic hair}, {thick curly pubic hair} (머리색과 상관없이 검정).'
@@ -400,6 +401,10 @@ const GEN = {
             : '영어 자연어로 장면을 자세히 묘사 (인물, 의상, 포즈, 구도·카메라 각도, 조명, 배경, 화풍). 화풍이 preset21이면 "oil painting style, photorealistic, painterly" 같은 말로 풀어서.';
     const safety = e.sfw ? ' 이 엔진은 SFW 전용: 노출·성행위 묘사 없이 써.' : '';
     const noNai = nai ? '' : ' NAI 문법({}, [], ::, artist:)과 preset21 같은 프리셋 이름은 쓰지 마 — 화풍은 평범한 영어 단어로.';
+    return { rules, safety, noNai };
+  },
+  async write(e, idea, aspect, extra, opt = {}) {
+    const { rules, safety, noNai } = this.rules(e);
     const lock = opt.charBlock ? '\n캐릭터 고정 블록(바꾸지 말고 그대로 쓸 것, NAI면 앱이 자동으로 넣으니 프롬프트엔 빼도 됨): ' + opt.charBlock : '';
     const r = await OR.chat({ models: MODELS.chain(e.adult && !e.sfw ? 'adult' : 'general'), title: 'VideoMaker', max_tokens: 1400,
       messages: [{ role: 'system', content: '너는 이미지·영상 생성 프롬프트 작가다. 모든 인물은 21세 이상 성인 허구 인물.' + ORDERS.block() + '\n규칙: ' + rules + safety + noNai + lock + '\n출력 JSON: {"prompt":"…","nudity":true|false,"note":"한국어 한 줄"}' },

@@ -29,7 +29,7 @@ const OR = {
     const key = typeof needKey === 'function' ? needKey('openrouter', 'OpenRouter') : this.key();
     if (!key) throw new Error('⚙️ 설정에서 OpenRouter 키를 먼저 넣어 줘');
     if (typeof SPEND !== 'undefined') SPEND.check(0.002, 'OpenRouter 글');
-    let lastErr;
+    let lastErr, noCredit = false;
     for (const [i, model] of models.filter(Boolean).entries()) {
       try {
         const body = { model, messages, max_tokens, temperature: 0.3, usage: { include: true } };
@@ -45,8 +45,9 @@ const OR = {
         const out = { text, model, usage: j.usage || {} };
         if (json) out.data = this.parseJSON(text);
         return out;
-      } catch (e) { lastErr = e; console.warn(e); }
+      } catch (e) { lastErr = e; if (/Insufficient credits|HTTP 402|\b402\b/.test(String(e.message || e))) noCredit = true; console.warn(e); }
     }
+    if (typeof DIR !== 'undefined' && noCredit) { const fb = await DIR.fallbackFromMessages(messages, { json, max_tokens }); if (fb) return fb; }
     throw lastErr;
   },
   costText(u) {

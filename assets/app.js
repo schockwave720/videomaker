@@ -14,12 +14,12 @@ function init() {
   bind('res', 'vm_res', '720'); bind('fps', 'vm_fps', '24');
   $('#vision').checked = store('vm_vision') !== '0'; $('#vision').onchange = e => { store('vm_vision', e.target.checked ? '1' : '0'); estimate(); };
   $('#btnSettings').onclick = () => $('#settings').classList.toggle('open');
-  if (!getKey('openrouter')) $('#settings').classList.add('open');
+  if (!hasKey('openrouter')) $('#settings').classList.add('open');
   paintVault(); window.onSpendChange = showSpend; ORDERS.bind('orders', 'saveOrders', 'resetOrders', t => say('ai', t)); initGen();
   $('#btnSeries').onclick = seriesGo; $('#btnSeriesVid').onclick = seriesToVideo; $('#btnStitch').onclick = stitchClips;
   $('#seriesVideo').innerHTML = ENGINES.filter(e => e.kind === 'i2v').map(e => '<option value="' + e.id + '">' + engineLabel(e) + '</option>').join(''); $('#seriesVideo').value = store('vm_svid') || 'hf:wan'; $('#seriesVideo').onchange = () => store('vm_svid', $('#seriesVideo').value);
   $('#btnPodList').onclick = podList; $('#btnPodStart').onclick = podStart; $('#btnPodGen').onclick = podGen;
-  loadModels(false);
+  flowInit(); loadModels(false);
   $('#files').onchange = e => addFiles([...e.target.files]);
   $('#music').onchange = e => { S.music = e.target.files[0] || null; $('#musicInfo').textContent = S.music ? '🎵 ' + S.music.name : ''; };
   $('#btnPlan').onclick = makePlan; $('#btnChat').onclick = sendChat; $('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); };
@@ -31,7 +31,7 @@ function init() {
   $('#aspect').onchange = () => { if (S.plan) { S.plan.aspect = $('#aspect').value; drawTimeline(); } sizeCanvas(); };
   showSpend(); estimate(); sizeCanvas();
 }
-const showSpend = () => { $('#spend').textContent = '$' + (+store('or_spend') || 0).toFixed(4); $('#spendLine').textContent = SPEND.text(); $('#genSpend').textContent = '💸 ' + SPEND.text(); };
+const showSpend = () => { if ($('#flowSpend')) $('#flowSpend').textContent = SPEND.text(); $('#spend').textContent = '$' + (+store('or_spend') || 0).toFixed(4); $('#spendLine').textContent = SPEND.text(); $('#genSpend').textContent = '💸 ' + SPEND.text(); };
 async function estimate() {
   const n = S.assets.length || 3, e = await OR.estimate(MODELS.chain('general')[0], 1800 + $('#topic').value.length + ($('#vision').checked ? n * 650 : 0), 120 + n * 90);
   $('#estimate').textContent = `예상 1회: ~${e.inTok.toLocaleString()}+${e.outTok} 토큰 ≈ $${e.usd.toFixed(4)}`;
@@ -228,7 +228,7 @@ function initGen() {
   $('#genNeg').value = naiCompose('', false).negative;
   $('#btnWrite').onclick = genWrite; $('#btnGen').onclick = genGo; $('#genDur').oninput = genUI;
   $('#impossible').innerHTML = IMPOSSIBLE.map(([a, b]) => '<li><b>' + esc(a) + '</b> — ' + esc(b) + '</li>').join('');
-  window.onVaultChange = () => { initGen(); genUI(); podSweep(); };
+  window.onVaultChange = () => { initGen(); genUI(); podSweep(); flowPaint(true); };
   genUI(); fillGenSrc();
 }
 function genUI() {
@@ -265,9 +265,11 @@ async function genWrite() {
 }
 // 엔진별 최종 입력 만들기 (NAI 프리셋·캐릭터 블록·시리즈 seed·handheld vlog 규칙)
 function buildInput(e, prompt, extra = {}) {
-  const o = { aspect: $('#genAspect').value, dur: +$('#genDur').value || 5, seed: extra.seed ?? ($('#genSeed').value.trim() || undefined), strength: +$('#genStr').value || 0.6 };
-  const nude = extra.nudity ?? $('#genNude').checked, block = $('#charBlock').value.trim();
-  if (e.id === 'nai') { const c = naiCompose(prompt, nude, $('#genStyle').value, block); o.prompt = c.prompt; const neg = $('#genNeg').value.trim(); o.negative = neg ? (neg.includes('child, loli') ? neg : neg + ', ' + PRESET21.hard_stop) : c.negative; if (nude) o.negative = o.negative.replace(/\bfull nude,\s*/g, '').replace(/\bnaked,\s*/g, ''); }
+  // extra: 4단계 흐름(감독 AI)이 값을 직접 넘길 때 — 없으면 고급 패널의 값을 읽음
+  const has = k => k in extra, dom = (k, f) => has(k) ? extra[k] : f();
+  const o = { aspect: dom('aspect', () => $('#genAspect').value), dur: dom('dur', () => +$('#genDur').value || 5), seed: dom('seed', () => $('#genSeed').value.trim() || undefined), strength: dom('strength', () => +$('#genStr').value || 0.6) };
+  const nude = dom('nudity', () => $('#genNude').checked), block = dom('block', () => $('#charBlock').value.trim()), style = dom('style', () => $('#genStyle').value), neg = dom('negative', () => $('#genNeg').value.trim());
+  if (e.id === 'nai') { const c = naiCompose(prompt, nude, style, block); o.prompt = c.prompt; o.negative = neg ? (neg.includes('child, loli') ? neg : neg + ', ' + PRESET21.hard_stop) : c.negative; if (nude) o.negative = o.negative.replace(/\bfull nude,\s*/g, '').replace(/\bnaked,\s*/g, ''); }
   else {
     let p = prompt; if (block && e.kind === 'image' && !p.includes(block.slice(0, 30))) p = block + ', ' + p;
     if ((e.kind === 'i2v' || e.kind === 't2v') && !(/handheld/i.test(p) && /vlog/i.test(p))) p += ', handheld vlog footage, phone camera held in one hand, natural slight shake';
@@ -378,8 +380,8 @@ async function podGen() {
 // ---------- 🤖 자동 최신 모델 ----------
 async function loadModels(force) {
   $('#autoModel').textContent = '🔄 OpenRouter 모델 목록 확인 중…';
-  try { const s = await MODELS.load(force); addOrImageEngines(s); initGen(); $('#autoModel').textContent = MODELS.label(); estimate(); }
+  try { const s = await MODELS.load(force); addOrImageEngines(s); initGen(); flowPaint(); $('#autoModel').textContent = MODELS.label(); estimate(); }
   catch (e) { $('#autoModel').textContent = '⚠️ 모델 목록 실패: ' + e.message + ' — 대체 목록(' + MODELS.FALLBACK[0] + ')으로 씀'; }
 }
 
-init();
+(window.VAULT_READY || Promise.resolve()).then(init);

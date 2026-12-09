@@ -32,3 +32,9 @@ button:disabled{opacity:.5;cursor:wait}
 details summary{cursor:pointer;color:var(--acc2)}
 .drawer{display:none}.drawer.open{display:block}
 @media (max-width:600px){main{padding:10px}.grid{grid-template-columns:repeat(2,1fr);gap:8px}.card .why{font-size:12px}}
+
+/* v4 흐름 */
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;margin-top:8px;text-align:center;color:var(--muted)}.drop.over{border-color:var(--acc);background:#1d1a10}.drop button{padding:5px 12px}
+#dirText{min-height:96px}.row{display:flex;gap:8px;flex-wrap:wrap}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:12px}.res{margin:0;background:#0c0e12;border:1px solid var(--line);border-radius:12px;overflow:hidden}.res img,.res video{width:100%;display:block;background:#000}.res figcaption{padding:8px 10px;font-size:12px;color:var(--muted)}.res a{color:var(--acc2)}
+#adv>summary{font-size:15px;padding:2px 0}
