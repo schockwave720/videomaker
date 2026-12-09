@@ -1,46 +1,32 @@
-# 🎬 그림과비디오생성툴 (videomaker)
+# 🎬 그림과비디오생성툴 (videomaker) v3
 
-내 Grok 봇들이 쓰는 그림·영상 생성 방식을 한 화면에 모았어. 만든 그림·영상과 내 파일을 AI가 장면으로 구성해 주고, **말로 고쳐서** 브라우저 안에서 MP4로 만들어.
+내 Grok 봇들이 쓰는 그림·영상 생성 모델과 방식을 한 화면에 모았어. 만든 그림·영상과 내 파일을 AI가 장면으로 구성해 주고, **말로 고쳐서** 브라우저 안에서 MP4로 만들어.
 
-## 🎨 생성 엔진 (1회 비용 · 엔진 고르는 칸에 표시)
-| 종류 | 엔진 | 비용 |
-|---|---|---|
-| 그림 | **NAI V5 + preset21** (작가·품질 앞뒤로 자동, 하드 스톱 네거티브) | $0 (Opus 28스텝) |
-| 그림 | WaveSpeed Seedream 5.0 Flash / Z-Image Turbo / Krea 2 Turbo / Qwen Image 2512 | $0.027 / $0.005 / $0.012 / $0.02 |
-| 그림 | xAI Grok Imagine 이미지 | $0.02 |
-| 그림 | Meta Muse Image (SFW) | $0.01 |
-| 그림 | OpenRouter Gemini 3.1 Flash Lite Image (SFW) | ~$0.035 |
-| 그림 | Qwen 쾌속 (무료 HF Space, SFW) | 무료 |
-| 그림→영상 | Wan 2.2 (무료 HF Space, SFW) | 무료 |
-| 그림→영상 | WaveSpeed Wan 2.2 Spicy 480p 5초 / MiniMax H3 Spicy 480p 5초 | $0.15 / $0.20 |
-| 그림→영상 | Magi-2 1080p + 소리 (SFW) | $0.08/초 |
-| 그림→영상 | xAI Grok Imagine 영상 lite (SFW) | ~$0.30 |
-| 글→영상 | Fast H3 소리 포함 (무료 HF Space) / Magi-2 / Grok Imagine lite | 무료 / $0.08/초 / ~$0.30 |
+## 🤖 기본 AI = OpenRouter 자동 최신
+- 열 때마다(24시간 캐시) OpenRouter 모델 목록을 받아서 규칙대로 고름. ⚙️ 설정에서 🔄로 바로 다시 고를 수 있고, 수동 고정도 돼.
+- 규칙: Gemini·Claude Sonnet·GPT·Grok·DeepSeek·Qwen 계열 → 무료/배치/작은 모델(mini·lite·nano·haiku·a3b)·미리보기·이미지 출력 모델 제외 → 문맥 128k 이상 → 값 상한(기본 입력 $2/M, 출력 $10/M) → 그림 분석은 이미지 입력 되는 모델 → 출시일 최신.
+- 성인 글은 거절이 적은 계열(Grok·DeepSeek·Qwen·Mistral·GLM·Kimi)에서 따로 고름. 실패하면 대체 목록(gemini-2.5-flash-lite → deepseek-v4.1-flash → gemma 무료)으로 넘어가.
+- 프롬프트 쓰기, 시리즈 장면 쓰기, 내 주문 반영, 영상 구성, 🛡 주문 검수에 다 이 모델을 써.
 
-- RunPod(자체 GPU)은 넣지 않았어. 봇에서만 써.
-- **✍️ AI 프롬프트 쓰기**: 한국어 아이디어를 OpenRouter가 엔진 문법에 맞춰 영어로 바꿔 줘. 한 번에 약 $0.0001 들어.
-  - NAI: Danbooru 태그로 쓰고, `{}`는 강조, `[]`는 약화야. `(tag:1.2)`, masterpiece, 4k는 자동으로 지워.
-  - 영상: handheld와 vlog 단어를 넣어.
-- 재료 타일의 🎞 버튼을 누르면 그 그림을 바로 **그림→영상**으로 보내.
-- 타임라인의 "AI 움직임"은 위에서 고른 그림→영상 엔진을 써. 고른 게 없으면 무료 Wan을 써.
-- 💸 **세션 한도**(기본 $1): 공급자별로 쓴 돈을 적고, 한도를 넘는 유료 호출은 시작 전에 막아.
-- **📝 내 주문**은 모든 생성 프롬프트와 영상 구성에 최우선으로 들어가. 이 기기에 저장돼.
+## 🎨 엔진
+| 종류 | 엔진 |
+|---|---|
+| 그림 | NAI V5 (preset21 기본 · 집 유화 프리셋 · 없음) t2i + i2i, Krea (Z-Image·Krea 2·Krea 3·Seedream 5 Lite·Qwen 2512·Nano Banana 2.1·Grok Imagine 2·FLUX Kontext 편집), Civitai (Pony·SDXL·Moss·Anima·krea2 체크포인트), xAI Grok Imagine (생성+편집), Gemini API Nano Banana 계열, OpenRouter 그림 모델(자동 최신 목록), GPT Image 2, Poe 그림 봇, Meta Muse, 무료 HF Qwen, WaveSpeed |
+| 업스케일 | 브라우저 2배(무료), NAI 4배, Krea Enhance, Topaz(Krea) |
+| 그림→영상 / 글→영상 | Krea (Hailuo 2.3 Fast·H3 Max Turbo·Wan 2.2·Veo 3.1 Lite·Kling 4 Flash·Seedance 2 Fast·Grok Video), xAI Grok Imagine 영상, MiniMax Hailuo-02(중계), Poe 영상 봇, 무료 HF Wan 2.2 / Fast H3, WaveSpeed Wan Spicy·H3 Spicy·Magi-2 |
+| 나레이션 | ElevenLabs 다국어 v2 (배경음 칸으로) |
 
-## 편집
-1. **재료**: 그림이나 영상을 올리거나, 🎨 생성 결과를 써. 생성 결과는 자동으로 재료에 들어가.
-2. **주제·대본**: 길이와 화면비를 정하고 ✨ AI 구성 만들기를 눌러.
-3. **타임라인**: 장면마다 재료, 길이, 움직임, 전환, 자막을 직접 고칠 수 있어.
-4. **말로 수정**: "3번 장면 길게"처럼 말하면 돼. 🔒를 켜 두면 전체 길이가 유지돼.
-5. 🎞 **MP4 만들기**: 캔버스로 프레임을 그리고 ffmpeg.wasm(단일 스레드)으로 인코딩해. COOP/COEP가 필요 없어서 GitHub Pages에서 그대로 돌아가.
+- 규칙 그대로: NAI는 화풍 태그 먼저, `{}` 강조 / `[]` 약화, SD식 가중치·품질 단어 자동 삭제, 음모가 보이면 검정·굵은 곱슬 태그 자동, 네거티브에 하드 스톱 항상. 영상 프롬프트엔 handheld + vlog 자동.
+- 🧬 **시리즈**: 캐릭터 고정 블록 + 같은 seed로 여러 장. seed가 없는 엔진은 1번 그림을 참고 그림으로 넣어 얼굴을 맞춤. → 🎞 시리즈 전부 영상으로(i2v 체인) → 🧩 이어붙이기 → MP4.
+- 🖥 **RunPod**: ▶ 버튼으로만 켬, 켜기 전에 지출 한도 확인, 정한 분 뒤 자동 종료(페이지를 닫았다 다시 열어도 만료된 팟은 끔). ComfyUI SDXL 생성은 중계를 거침.
+- 🚫 웹페이지에서 못 하는 것(Grok Imagine 웹, Google Flow, Dreamina, RunPod H3 자체 호스팅, Remotion)은 생성 칸 아래에 이유와 대신 쓰는 엔진이 적혀 있어.
+- 💸 세션 한도(기본 $1)와 📝 내 주문은 그대로.
 
 ## 🔐 키
-- `assets/keys.enc.js`에는 **암호문만** 있어. SOAP와 같은 방식이야(PBKDF2-SHA256 31만 회 + AES-GCM-256).
-- ⚙️ 설정에서 PIN을 넣고 🔓를 누르면 키가 탭 메모리에만 30분 동안 있어.
-- 키를 직접 넣으면 그 키는 이 기기의 localStorage에만 저장돼.
-- NAI, WaveSpeed, xAI, Meta, OpenRouter는 모두 브라우저에서 바로 부를 수 있어(CORS 허용). 그래서 키를 서버에 둘 필요가 없어.
-- 결과 파일을 직접 못 받을 때만 중계 `tastefinder-relay`의 `/media`를 써. 허용된 CDN만 받아.
-- ⚠️ 공개 저장소의 암호문은 누구나 내려받아 PIN을 대입해 볼 수 있어. 그래서 PIN은 길게 하고, 공급자 쪽 지출 한도와 자동 충전 끄기를 꼭 해 둬.
-- 성인 엔진은 21세 이상 허구 인물만 써. NAI 네거티브에 `child, loli, teen, underage`가 항상 붙어.
+- `assets/keys.enc.js`에는 암호문만 있어 (PBKDF2-SHA256 31만 회 + AES-GCM-256). PIN을 넣으면 키가 탭 메모리에만 30분.
+- 중계 `videomaker-relay` (Cloudflare Worker, 소스 `relay/`)는 github.io와 localhost에서만 받고 비밀값이 0개야. MiniMax·RunPod·ComfyUI·결과 파일 받기만 함.
+- ⚠️ 공개 저장소의 암호문은 누구나 받아서 PIN을 대입해 볼 수 있어. PIN은 길게, 공급자 쪽 자동 충전은 꺼 둬.
+- 성인 엔진은 21세 이상 허구 인물만.
 
 ## 올릴 파일
-`index.html`, `assets/`(`vendor/ffmpeg/` 포함), `README.md`, `.gitignore`. `proof/`는 올리지 않아.
+`index.html`, `assets/`(`vendor/ffmpeg/` 포함), `relay/`, `README.md`, `.gitignore`. `proof/`는 올리지 않아.

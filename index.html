@@ -23,28 +23,28 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.two{grid-template-columns:1fr}.scene .ctl{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head><body>
-<header><h1>🎬 그림과비디오생성툴<small>NAI·WaveSpeed·Grok·Meta·OpenRouter·무료 HF로 그림/영상 생성 → AI 구성 → 말로 수정 → MP4</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
+<header><h1>🎬 그림과비디오생성툴<small>v3 · NAI·Krea·Civitai·Grok·Gemini·GPT·Poe·MiniMax·Meta·WaveSpeed·무료 HF·RunPod 그림/영상 → AI 구성 → 말로 수정 → MP4 · 기본 AI는 OpenRouter 자동 최신</small></h1><button class="ghost" id="btnSettings">⚙️ 설정</button></header>
 <main>
 <section class="panel drawer" id="settings">
   <h2>⚙️ 설정 <span class="muted">(이 기기에만 저장 · 저장소에는 키가 없음)</span></h2>
   <div id="vaultBar" class="row" style="align-items:center;gap:8px"></div>
   <details style="margin-top:8px"><summary>키 직접 넣기 (금고 대신 · 이 기기에만)</summary>
-    <div class="row">
-      <div><label>OpenRouter</label><input type="password" id="orKey" placeholder="sk-or-..." autocomplete="off"></div>
-      <div><label>NovelAI</label><input type="password" id="naiKey" placeholder="pst-..." autocomplete="off"></div>
-      <div><label>WaveSpeed</label><input type="password" id="wsKey" autocomplete="off"></div>
-    </div>
-    <div class="row">
-      <div><label>xAI</label><input type="password" id="xaiKey" placeholder="xai-..." autocomplete="off"></div>
-      <div><label>Meta</label><input type="password" id="metaKey" autocomplete="off"></div>
-      <div><label>Hugging Face (선택 · 무료 Space 대기열)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div>
-    </div>
-  </details>
+    <div class="row"><div><label>OpenRouter</label><input type="password" id="orKey" autocomplete="off" placeholder="sk-or-..."></div><div><label>NovelAI</label><input type="password" id="naiKey" autocomplete="off" placeholder="pst-..."></div><div><label>WaveSpeed</label><input type="password" id="wsKey" autocomplete="off"></div></div>
+    <div class="row"><div><label>xAI</label><input type="password" id="xaiKey" autocomplete="off" placeholder="xai-..."></div><div><label>Meta</label><input type="password" id="metaKey" autocomplete="off"></div><div><label>Hugging Face (무료 Space 대기열)</label><input type="password" id="hfKey" autocomplete="off" placeholder="hf_..."></div></div>
+    <div class="row"><div><label>Gemini</label><input type="password" id="k_gemini" autocomplete="off"></div><div><label>Gemini 예비</label><input type="password" id="k_gemini2" autocomplete="off"></div><div><label>OpenAI</label><input type="password" id="k_openai" autocomplete="off"></div></div>
+    <div class="row"><div><label>Krea (계정ID:시크릿)</label><input type="password" id="k_krea" autocomplete="off"></div><div><label>Civitai</label><input type="password" id="k_civitai" autocomplete="off"></div><div><label>MiniMax</label><input type="password" id="k_minimax" autocomplete="off"></div></div>
+    <div class="row"><div><label>Poe</label><input type="password" id="k_poe" autocomplete="off"></div><div><label>RunPod</label><input type="password" id="k_runpod" autocomplete="off"></div><div><label>ElevenLabs</label><input type="password" id="k_elevenlabs" autocomplete="off"></div></div>
+    </details>
+  <div style="margin-top:10px"><label>🤖 기본 AI — OpenRouter 자동 최신 (열 때마다 확인, 24시간 캐시)</label>
+    <div class="row" style="align-items:center"><div class="muted" id="autoModel" style="flex:4">…</div><button class="ghost" id="btnModels" style="flex:0 0 auto">🔄 지금 다시 고르기</button></div>
+    <p class="muted" style="margin:4px 0">규칙: Gemini·Claude Sonnet·GPT·Grok·DeepSeek·Qwen 계열 중 작은/무료/미리보기 모델 빼고, 문맥 128k 이상·값 상한 안에서 출시일이 제일 최신인 것. 그림 분석은 이미지 입력 되는 모델만, 성인 글은 Grok·DeepSeek·Qwen 계열에서 따로.</p></div>
   <div class="row">
-    <div><label>모델 (주)</label><input type="text" id="model" list="modelList"></div>
-    <div><label>무료 대체 모델</label><input type="text" id="fallback" list="modelList"></div>
+    <div><label>수동 고정 모델 (비우면 자동)</label><input type="text" id="model" list="modelList" placeholder="비우면 자동 최신"></div>
+    <div><label>추가 대체 모델 (선택)</label><input type="text" id="fallback" list="modelList"></div>
+    <div><label>값 상한 입력 $/M</label><input type="number" id="capIn" step="0.1" min="0"></div>
+    <div><label>값 상한 출력 $/M</label><input type="number" id="capOut" step="0.5" min="0"></div>
   </div>
-  <datalist id="modelList"><option value="google/gemini-2.5-flash-lite"><option value="google/gemini-3.1-flash-lite"><option value="deepseek/deepseek-v3.2"><option value="google/gemma-4-26b-a4b-it:free"><option value="nvidia/nemotron-3.5-super-vl:free"></datalist>
+  <datalist id="modelList"><option value="google/gemini-2.5-flash-lite"><option value="deepseek/deepseek-v4.1-flash-1017"><option value="x-ai/grok-4.3"><option value="anthropic/claude-sonnet-5.5"><option value="google/gemma-4-26b-a4b-it:free"></datalist>
   <div class="row">
     <div><label>해상도</label><select id="res"><option value="720">720p (권장)</option><option value="540">540p (빠름)</option><option value="1080">1080p (느림)</option></select></div>
     <div><label>초당 프레임</label><select id="fps"><option>24</option><option>30</option></select></div>
@@ -74,9 +74,39 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
   <div class="row"><input type="text" id="genIdea" placeholder="예: 비 오는 밤 창가의 성숙한 여인, 유화풍" style="flex:4"><button class="ghost" id="btnWrite" style="flex:0 0 auto">✍️ AI 프롬프트 쓰기</button></div>
   <label>프롬프트 <span class="muted" id="genSyntax"></span></label><textarea id="genPrompt" style="min-height:80px"></textarea>
   <details id="genNegBox"><summary>네거티브 (NAI · preset21 기본값)</summary><textarea id="genNeg" style="min-height:70px"></textarea></details>
+  <div class="row">
+    <div id="genStyleBox"><label>NAI 화풍</label><select id="genStyle"><option value="preset21">preset21 (작가 4인 · 유화+포토리얼 · 기본)</option><option value="oil">집 유화 프리셋 (작가 없이 · "유화로")</option><option value="none">프리셋 없음</option></select></div>
+    <div><label>seed (비우면 매번 랜덤 · 시리즈는 고정)</label><input type="text" id="genSeed" placeholder="예: 777"></div>
+    <div id="genStrBox"><label>고치기 강도 (원본 그림 있을 때)</label><input type="number" id="genStr" value="0.6" step="0.05" min="0.1" max="1"></div>
+  </div>
+  <details><summary>🧬 캐릭터 고정 블록 (얼굴·머리·눈·체형 · 모든 장면에 그대로 들어감)</summary><textarea id="charBlock" style="min-height:60px" placeholder="예: mature woman, 48 years old, long wavy black hair, side-swept bangs, dark brown almond eyes, oval face, fair skin, tall, voluptuous, wide hips"></textarea></details>
+  <div class="row" style="align-items:center;margin-top:6px"><label class="chip" style="margin:0"><input type="checkbox" id="orderCheck"> 🛡 주문 검수 (그림을 비전 AI가 내 주문과 대조 · ~$0.002)</label><label class="chip" style="margin:0"><input type="checkbox" id="useRefs" checked> 시리즈 1번 그림을 참고 그림으로 (Gemini·GPT)</label><label class="chip" style="margin:0" title="선택 · 밤·도시·긴장 톤일 때만. 기본 아님"><input type="checkbox" id="enfStyle"> 🌃 Enforcer 네온 느와르 (앰버/틸 · 아나모픽 · 느린 롱테이크 — 그림·영상 프롬프트에 스타일 블록 추가)</label></div>
   <div class="row" style="margin-top:8px;align-items:center"><label class="chip" style="margin:0"><input type="checkbox" id="genNude"> 노출 허용 (네거티브에서 nude/naked만 뺌)</label><div class="muted" id="genInfo" style="flex:2"></div><button id="btnGen" style="flex:0 0 auto">🎨 생성</button></div>
   <div class="media" id="genOut"></div>
-  <p class="muted">RunPod(자체 GPU)은 이 웹 도구에 넣지 않았어 — 봇에서만 씀. 결과는 아래 “1. 재료”에 자동으로 들어가서 바로 영상 구성에 쓸 수 있어.</p>
+  <p class="muted">결과는 아래 “1. 재료”에 자동으로 들어가서 바로 영상 구성·시리즈·이어붙이기에 써.</p>
+  <details><summary>🚫 웹페이지에선 못 하는 것 (이유 · 대신 쓰는 것)</summary><ul id="impossible" class="muted"></ul></details>
+</section>
+
+<section class="panel">
+  <h2>🧬 시리즈 → 🎞 영상 체인 → 🧩 이어붙이기 <span class="muted">(위에서 고른 그림 엔진 · 캐릭터 블록 · seed 고정)</span></h2>
+  <label>장면 (한 줄에 하나 · 한국어로 대충)</label><textarea id="seriesScenes" style="min-height:80px" placeholder="1. 비 오는 밤 창가에 선 그녀&#10;2. 소파에서 와인을 마시며 웃는 모습&#10;3. 침실 거울 앞에서 머리를 푸는 모습"></textarea>
+  <div class="row" style="margin-top:6px"><button id="btnSeries" style="flex:0 0 auto">🧬 시리즈 그림 만들기</button></div>
+  <div class="row" style="margin-top:8px;align-items:end">
+    <div style="flex:2"><label>영상 엔진 (그림→영상)</label><select id="seriesVideo"></select></div>
+    <div style="flex:2"><label>움직임 (비우면 기본 · handheld vlog 자동)</label><input type="text" id="seriesMotion"></div>
+    <button class="ghost" id="btnSeriesVid" style="flex:0 0 auto">🎞 시리즈 전부 영상으로</button><button class="ghost" id="btnStitch" style="flex:0 0 auto">🧩 클립 이어붙이기</button>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>🖥 RunPod 팟 (ComfyUI · 내 GPU) <span class="muted">명시적 버튼으로만 켬 · 지출 한도 확인 · 정한 시간 뒤 자동 종료</span></h2>
+  <div class="row" style="align-items:end">
+    <div><label>켜 둘 시간(분)</label><input type="number" id="podMin" value="20" min="5" max="120"></div>
+    <div><label>&nbsp;</label><label class="chip" style="margin:0"><input type="checkbox" id="podVol"> 모델 볼륨(EU-RO-1) 붙이기</label></div>
+    <button class="ghost" id="btnPodList" style="flex:0 0 auto">📋 팟 목록·잔액</button><button id="btnPodStart" style="flex:0 0 auto">▶ 팟 켜기</button>
+  </div>
+  <div class="row" style="align-items:end;margin-top:6px"><div><label>팟 ID</label><input type="text" id="podId"></div><div style="flex:2"><label>체크포인트</label><select id="podCkpt"></select></div><button class="ghost" id="btnPodGen" style="flex:0 0 auto">🎨 위 프롬프트로 ComfyUI 생성</button></div>
+  <p class="muted" id="podInfo"></p><div id="podList"></div>
 </section>
 
 <div class="two">
@@ -107,7 +137,8 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
     <div id="timeline"><p class="muted">AI 구성을 만들면 여기에 장면이 나와. 직접 고쳐도 되고, 아래 채팅으로 말해도 돼.</p></div>
     <div>
       <div class="stage"><canvas id="cv" width="720" height="1280"></canvas></div>
-      <div class="row" style="margin-top:8px"><button class="ghost" id="btnPlay">▶ 미리보기</button><button id="btnRender">🎞 MP4 만들기</button></div>
+      <div class="row" style="margin-top:8px;align-items:center"><button class="ghost" id="btnPlay">▶ 미리보기</button><button id="btnRender">🎞 MP4 만들기</button></div>
+      <div class="row" style="margin-top:6px;align-items:center"><label class="chip" style="margin:0" title="apply_enforcer_grade.sh와 같은 ffmpeg 필터 · 선택"><input type="checkbox" id="enfGrade"> 🌃 Enforcer 그레이드 (렌더·이어붙인 MP4에 적용)</label><button class="ghost" id="btnGradeAsset" style="flex:0 0 auto">🌃 그림/클립 하나를 그레이드</button><select id="gradeSrc" style="flex:0 1 180px"></select></div>
       <progress id="prog" value="0" max="1" style="margin-top:8px;display:none"></progress>
       <p class="muted" id="renderInfo"></p>
       <video id="out" controls playsinline style="width:100%;display:none;border-radius:10px;margin-top:6px"></video>
@@ -130,7 +161,10 @@ progress{width:100%;height:12px;accent-color:var(--acc)}
 <script src="assets/orders.js"></script>
 <script src="assets/or.js"></script>
 <script src="assets/preset21.js"></script>
+<script src="assets/models.js"></script>
 <script src="assets/gen.js"></script>
+<script src="assets/runpod.js"></script>
+<script src="assets/enforcer.js"></script>
 <script src="assets/render.js"></script>
 <script src="assets/app.js"></script>
 </body></html>
