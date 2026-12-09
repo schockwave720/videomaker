@@ -1,3 +1,3 @@
-// 🔐 내장 키 금고 — 아직 비어 있음. APP_PIN을 정하면: bash /workspace/hfspace_apps_20261208/tools/poll_pin.sh
-window.APP_VAULT='';
-window.APP_VAULT_IDS=[];
+// 🔐 암호문만 (PBKDF2-SHA256 310000 + AES-GCM-256). PIN 없이는 못 엶.
+window.APP_VAULT='ASL2oqRgZW4pvY_GJ8lCK3ZN0-beHUTSRmuEUut8Ab6dxXqTlJPxbpIVrZ6wfC3IdXdwH3-lx2TDwpvJfIeCepPbLO9UUsDWVkJxJg27Cid9lo4QeV9qbZD5YzPtf5syaxQOhktu6FOM7cbyaM4bGNe52CawqH6C7EdqZZgQUXfwz1oW8vZKzi4E7YURLHosWUx0UWfQHjklkAdLqT5Vg2ZMpy02rIr0iQM1-IFwr5se3YnmWKQwq-1uHjmmITdt-pCGct6SlRV-Kumafd95KFiMvp1BW-vvqJtX8__WKtmehJ9EuHTHkMTxrluQrN_MxDbY12VGlJj8PGYE7l_oU26nT68GzFOEYAGgIAZaY0UbLvHeR49Ka4itnxvWoblYdfXVSGWqRZO8fem-Srgg5YNmMaNk3RumpgY5lEIvxt_GFGpWnioyFqOf02w1Q0xFnJk6hbIggu5EP3dUSFY43Iuk9Wl8uLGiR3m3dC00kCR1tbiufK8Omfhb5HXdi10VbgHXchAN9QJjrNfMG5hs_xmpQtNvY9bJf9LKaTxC0TcPURYzaYrCKvNN30nMlW6zJLU';
+window.APP_VAULT_IDS=["openrouter","novelai","wavespeed","xai","meta"];
