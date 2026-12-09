@@ -8,24 +8,32 @@ const S = { assets: [], music: null, plan: null, chat: [] };
 
 function bind(id, key, def = '') { const el = $('#' + id); el.value = store(key) ?? def; el.addEventListener('change', () => { store(key, el.value.trim()); estimate(); }); }
 function init() {
-  bind('orKey', 'or_key'); bind('naiKey', 'key_novelai'); bind('wsKey', 'key_wavespeed'); bind('xaiKey', 'key_xai'); bind('metaKey', 'key_meta'); bind('hfKey', 'hf_key');
-  bind('model', 'vm_model', DEF.model); bind('fallback', 'vm_fallback', DEF.fallback); bind('cap', 'spend_cap', '1');
+  bind('orKey', 'or_key'); bind('naiKey', 'key_novelai'); bind('wsKey', 'key_wavespeed'); bind('xaiKey', 'key_xai'); bind('metaKey', 'key_meta'); bind('hfKey', 'hf_key'); ['gemini', 'gemini2', 'openai', 'krea', 'civitai', 'minimax', 'poe', 'runpod', 'elevenlabs'].forEach(k => bind('k_' + k, 'key_' + k));
+  bind('model', 'vm_model', ''); bind('fallback', 'vm_fallback', ''); bind('capIn', 'vm_cap_in', '2'); bind('capOut', 'vm_cap_out', '10');
+  $('#btnModels').onclick = () => loadModels(true); ['#model', '#fallback'].forEach(s => $(s).addEventListener('change', () => { $('#autoModel').textContent = MODELS.label(); })); ['#capIn', '#capOut'].forEach(s => $(s).addEventListener('change', () => loadModels(true))); bind('cap', 'spend_cap', '1');
   bind('res', 'vm_res', '720'); bind('fps', 'vm_fps', '24');
   $('#vision').checked = store('vm_vision') !== '0'; $('#vision').onchange = e => { store('vm_vision', e.target.checked ? '1' : '0'); estimate(); };
   $('#btnSettings').onclick = () => $('#settings').classList.toggle('open');
   if (!getKey('openrouter')) $('#settings').classList.add('open');
   paintVault(); window.onSpendChange = showSpend; ORDERS.bind('orders', 'saveOrders', 'resetOrders', t => say('ai', t)); initGen();
+  $('#btnSeries').onclick = seriesGo; $('#btnSeriesVid').onclick = seriesToVideo; $('#btnStitch').onclick = stitchClips;
+  $('#seriesVideo').innerHTML = ENGINES.filter(e => e.kind === 'i2v').map(e => '<option value="' + e.id + '">' + engineLabel(e) + '</option>').join(''); $('#seriesVideo').value = store('vm_svid') || 'hf:wan'; $('#seriesVideo').onchange = () => store('vm_svid', $('#seriesVideo').value);
+  $('#btnPodList').onclick = podList; $('#btnPodStart').onclick = podStart; $('#btnPodGen').onclick = podGen;
+  loadModels(false);
   $('#files').onchange = e => addFiles([...e.target.files]);
   $('#music').onchange = e => { S.music = e.target.files[0] || null; $('#musicInfo').textContent = S.music ? '🎵 ' + S.music.name : ''; };
   $('#btnPlan').onclick = makePlan; $('#btnChat').onclick = sendChat; $('#chatIn').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) sendChat(); };
   $('#btnPlay').onclick = preview; $('#btnRender').onclick = render;
+  $('#enfStyle').checked = store('vm_enf_style') === '1'; $('#enfStyle').onchange = e => store('vm_enf_style', e.target.checked ? '1' : '0');
+  $('#enfGrade').checked = store('vm_enf_grade') === '1'; $('#enfGrade').onchange = e => store('vm_enf_grade', e.target.checked ? '1' : '0');
+  $('#btnGradeAsset').onclick = gradeAsset;
   ['#topic', '#len'].forEach(s => $(s).addEventListener('input', estimate));
   $('#aspect').onchange = () => { if (S.plan) { S.plan.aspect = $('#aspect').value; drawTimeline(); } sizeCanvas(); };
   showSpend(); estimate(); sizeCanvas();
 }
 const showSpend = () => { $('#spend').textContent = '$' + (+store('or_spend') || 0).toFixed(4); $('#spendLine').textContent = SPEND.text(); $('#genSpend').textContent = '💸 ' + SPEND.text(); };
 async function estimate() {
-  const n = S.assets.length || 3, e = await OR.estimate($('#model').value || DEF.model, 1800 + $('#topic').value.length + ($('#vision').checked ? n * 650 : 0), 120 + n * 90);
+  const n = S.assets.length || 3, e = await OR.estimate(MODELS.chain('general')[0], 1800 + $('#topic').value.length + ($('#vision').checked ? n * 650 : 0), 120 + n * 90);
   $('#estimate').textContent = `예상 1회: ~${e.inTok.toLocaleString()}+${e.outTok} 토큰 ≈ $${e.usd.toFixed(4)}`;
 }
 
@@ -56,6 +64,18 @@ function drawMedia() {
   $('#mediaList').innerHTML = S.assets.map((a, i) => `<div class="m"><img src="${a.thumb}"><span>${i + 1}${a.type === 'video' ? ' 🎞' : ''}</span>${a.type === 'image' ? `<button title="이 그림을 영상으로" data-i2v="${i}">🎞</button>` : ''}</div>`).join('');
   $('#mediaList').querySelectorAll('[data-i2v]').forEach(b => b.onclick = () => toVideo(+b.dataset.i2v));
   fillGenSrc();
+  const g = $('#gradeSrc'); if (g) { const v = g.value; g.innerHTML = S.assets.map((a, i) => '<option value="' + i + '">' + (i + 1) + '번 ' + (a.type === 'video' ? '🎞 ' : '') + esc(a.name).slice(0, 26) + '</option>').join('') || '<option value="">(재료 없음)</option>'; if (v) g.value = v; }
+}
+// 🌃 재료 하나에 Enforcer 그레이드 (ffmpeg.wasm · apply_enforcer_grade.sh와 같은 필터) → 결과도 재료로
+async function gradeAsset() {
+  const i = +$('#gradeSrc').value, a = S.assets[i]; if (!a) return say('ai', '그레이드할 그림이나 클립을 골라 줘');
+  say('ai', '🌃 ' + (i + 1) + '번 ' + (a.type === 'video' ? '클립' : '그림') + '에 Enforcer 그레이드 적용 중… (ffmpeg.wasm)');
+  try {
+    const t0 = performance.now(), blob = await ENFORCER.grade(a.file), isV = a.type === 'video';
+    const f = new File([blob], a.name.replace(/\.[^.]+$/, '') + '_enforcer.' + (isV ? 'mp4' : /png/.test(blob.type) ? 'png' : 'jpg'), { type: blob.type });
+    const na = await loadAsset(f); na.graded = true; S.assets.push(na); drawMedia();
+    say('ai', '✓ 그레이드 완료 → 재료 ' + S.assets.length + '번 (' + Math.round((performance.now() - t0) / 1000) + '초)');
+  } catch (e) { say('ai', '⚠️ ' + e.message); }
 }
 
 // ---------- AI 구성 ----------
@@ -84,7 +104,7 @@ function normalize(p, target) {
 async function askAI(userText, sysExtra) {
   const sys = `너는 숏폼 영상 편집자다. 사용자의 그림/영상 재료로 장면 구성표를 JSON으로 만든다. 형식: ${SCHEMA}\n규칙: media는 재료 번호(0부터). 가능하면 모든 재료를 한 번 이상 쓴다. 영상 재료의 duration은 그 길이 이하. 자막은 자연스러운 한국어, 장면마다 18자 안팎. JSON만 출력.${ORDERS.block()}${sysExtra || ''}`;
   const content = [{ type: 'text', text: userText }, ...visionParts()];
-  const r = await OR.chat({ models: [$('#model').value || DEF.model, $('#fallback').value || DEF.fallback], title: 'VideoMaker', max_tokens: 3000, messages: [{ role: 'system', content: sys }, { role: 'user', content }] });
+  const r = await OR.chat({ models: MODELS.chain('general'), title: 'VideoMaker', max_tokens: 3000, messages: [{ role: 'system', content: sys }, { role: 'user', content }] });
   OR.addSpend(r.usage); showSpend(); return r;
 }
 async function makePlan() {
@@ -170,9 +190,10 @@ async function render() {
   const btn = $('#btnRender'), pr = $('#prog'); btn.disabled = true; pr.style.display = 'block'; pr.value = 0;
   try {
     const r = await R.render({ plan: S.plan, assets: S.assets, music: S.music, res: +$('#res').value, fps: +$('#fps').value, onProgress: v => pr.value = v, onStatus: m => $('#renderInfo').textContent = m });
+    if ($('#enfGrade').checked) { $('#renderInfo').textContent = '🌃 Enforcer 그레이드 적용 중…'; r.blob = await ENFORCER.grade(r.blob); r.graded = true; }
     const url = URL.createObjectURL(r.blob), v = $('#out'); v.src = url; v.style.display = 'block';
-    const dl = $('#dl'); dl.href = url; dl.download = (S.plan.title || 'video').replace(/[\\/:*?"<>|]/g, '_') + '.mp4'; dl.style.display = 'inline-block';
-    $('#renderInfo').textContent = `완성: ${r.W}×${r.H} · ${r.T.toFixed(1)}초 · ${r.N}프레임 · ${(r.blob.size / 1048576).toFixed(1)}MB · ${r.secs.toFixed(0)}초 걸림`;
+    const dl = $('#dl'); dl.href = url; dl.download = (S.plan.title || 'video').replace(/[\\/:*?"<>|]/g, '_') + (r.graded ? '_enforcer' : '') + '.mp4'; dl.style.display = 'inline-block';
+    $('#renderInfo').textContent = `완성: ${r.W}×${r.H} · ${r.T.toFixed(1)}초 · ${r.N}프레임 · ${(r.blob.size / 1048576).toFixed(1)}MB · ${r.secs.toFixed(0)}초 걸림` + (r.graded ? ' · 🌃 Enforcer 그레이드' : '');
     window.__lastRender = { size: r.blob.size, W: r.W, H: r.H, T: r.T, url };
   } catch (e) { $('#renderInfo').textContent = '⚠️ ' + e.message; console.error(e); }
   btn.disabled = false;
@@ -193,64 +214,172 @@ async function wanMotion(i) {
 }
 
 // ---------- 🎨 생성 ----------
+const IMG_SRC_KINDS = e => e.kind === 'i2v' || e.kind === 'up' || (e.kind === 'image' && e.i2i);
+function engineLabel(e) { return esc(e.name) + ' — ' + (e.costText || (e.cost ? '$' + engCost(e).toFixed(3) : '무료')) + (e.note ? ' ⚠️ ' + esc(e.note) : '') + (e.key && !hasKey(e.key) ? ' (키 없음)' : ''); }
 function initGen() {
-  const sel = $('#genEngine');
-  sel.innerHTML = Object.entries(KIND_LABEL).map(([k, lab]) => `<optgroup label="${lab}">` + ENGINES.filter(e => e.kind === k).map(e => `<option value="${e.id}">${esc(e.name)} — ${e.costText || (e.cost ? '$' + engCost(e).toFixed(3) : '무료')}${e.key && !hasKey(e.key) ? ' (키 없음)' : ''}</option>`).join('') + '</optgroup>').join('');
-  sel.value = store('vm_engine') || 'nai'; if (!sel.value) sel.value = 'nai';
+  const sel = $('#genEngine'), keep = sel.value || store('vm_engine') || 'nai';
+  sel.innerHTML = Object.entries(KIND_LABEL).map(([k, lab]) => '<optgroup label="' + lab + '">' + ENGINES.filter(e => e.kind === k).map(e => '<option value="' + e.id + '">' + engineLabel(e) + '</option>').join('') + '</optgroup>').join('');
+  sel.value = keep; if (!sel.value) sel.value = 'nai';
   sel.onchange = () => { store('vm_engine', sel.value); genUI(); };
   $('#genAspect').value = store('vm_gaspect') || '9:16'; $('#genAspect').onchange = () => store('vm_gaspect', $('#genAspect').value);
+  $('#genStyle').value = store('vm_style') || 'preset21'; $('#genStyle').onchange = () => { store('vm_style', $('#genStyle').value); $('#genNeg').value = naiCompose('', $('#genNude').checked).negative; };
+  $('#charBlock').value = store('vm_char') || ''; $('#charBlock').onchange = () => store('vm_char', $('#charBlock').value);
+  $('#genSeed').value = store('vm_seed') || ''; $('#genSeed').onchange = () => store('vm_seed', $('#genSeed').value.trim());
   $('#genNeg').value = naiCompose('', false).negative;
   $('#btnWrite').onclick = genWrite; $('#btnGen').onclick = genGo; $('#genDur').oninput = genUI;
-  window.onVaultChange = () => { const v = sel.value; initGen(); sel.value = v; genUI(); };
+  $('#impossible').innerHTML = IMPOSSIBLE.map(([a, b]) => '<li><b>' + esc(a) + '</b> — ' + esc(b) + '</li>').join('');
+  window.onVaultChange = () => { initGen(); genUI(); podSweep(); };
   genUI(); fillGenSrc();
 }
 function genUI() {
   const e = GEN.find($('#genEngine').value); if (!e) return;
-  $('#genSrcBox').style.display = e.kind === 'i2v' ? '' : 'none'; $('#genDurBox').style.display = e.kind === 'image' ? 'none' : '';
-  $('#genNegBox').style.display = e.id === 'nai' ? '' : 'none';
-  $('#genSyntax').textContent = e.id === 'nai' ? '(NAI 태그 · 앞뒤에 preset21 작가·품질 자동으로 붙음)' : e.kind === 'image' ? '(영어 자연어)' : '(영어 움직임 묘사 · handheld/vlog 포함 권장)';
-  const c = engCost(e, +$('#genDur').value); $('#genInfo').textContent = `이번 1회 ≈ ${c ? '$' + c.toFixed(3) : '무료'} · ${e.sfw ? 'SFW 전용' : '성인 허용'}${e.key && !hasKey(e.key) ? ' · ⚠️ 키 없음' : ''}`;
+  $('#genSrcBox').style.display = IMG_SRC_KINDS(e) ? '' : 'none'; $('#genDurBox').style.display = (e.kind === 'i2v' || e.kind === 't2v') ? '' : 'none';
+  $('#genNegBox').style.display = (e.id === 'nai' || e.syntax === 'tags' || e.id.includes('qwen/2512')) ? '' : 'none';
+  $('#genStyleBox').style.display = e.id === 'nai' ? '' : 'none';
+  $('#genStrBox').style.display = e.kind === 'image' && e.i2i ? '' : 'none';
+  $('#genSyntax').textContent = e.id === 'nai' ? '(NAI 태그 · 화풍 프리셋·캐릭터 블록·음모 규칙 자동)' : e.syntax === 'tags' ? '(SD 태그 · 품질 접두어 자동)' : e.kind === 'image' ? '(영어 자연어)' : e.kind === 'up' ? '(업스케일은 프롬프트 안 씀)' : e.kind === 'tts' ? '(읽을 대본 · 한국어 가능)' : '(영어 움직임 묘사 · handheld vlog 자동 확인)';
+  const c = engCost(e, +$('#genDur').value); $('#genInfo').textContent = '이번 1회 ≈ ' + (e.costText || (c ? '$' + c.toFixed(3) : '무료')) + ' · ' + (e.sfw ? 'SFW 전용' : '성인 허용') + (e.note ? ' · ⚠️ ' + e.note : '') + (e.key && !hasKey(e.key) ? ' · ⚠️ 키 없음' : '');
+  fillGenSrc();
 }
 function fillGenSrc() {
-  const s = $('#genSrc'); if (!s) return; const v = s.value;
-  s.innerHTML = S.assets.map((a, i) => a.type === 'image' ? `<option value="${i}">${i + 1}번 ${esc(a.name).slice(0, 30)}</option>` : '').join('') || '<option value="">(그림 재료 없음)</option>';
-  if (v) s.value = v;
+  const s = $('#genSrc'); if (!s) return; const v = s.value, e = GEN.find($('#genEngine').value) || {};
+  const opts = S.assets.map((a, i) => a.type === 'image' ? '<option value="' + i + '">' + (i + 1) + '번 ' + esc(a.name).slice(0, 30) + '</option>' : '').join('');
+  s.innerHTML = (e.kind === 'image' && !e.needImage ? '<option value="">(없음 — 새로 그리기)</option>' : '') + (opts || (e.kind === 'image' ? '' : '<option value="">(그림 재료 없음)</option>'));
+  if ([...s.options].some(o => o.value === v)) s.value = v;
 }
 function toVideo(i) {
   const e = GEN.find($('#genEngine').value); if (!e || e.kind !== 'i2v') $('#genEngine').value = 'hf:wan';
   genUI(); fillGenSrc(); $('#genSrc').value = String(i); $('#genPanel').scrollIntoView({ behavior: 'smooth' });
-  if (!$('#genPrompt').value) $('#genPrompt').value = 'slow natural motion, soft breathing, hair moving gently, handheld camera slowly pushing in, vlog feel, keep face, outfit and pose consistent';
+  if (!$('#genPrompt').value) $('#genPrompt').value = 'slow natural motion, soft breathing, hair moving gently, handheld vlog footage, phone camera slowly pushing in, keep face, outfit and pose consistent';
 }
 async function genWrite() {
   const e = GEN.find($('#genEngine').value), idea = $('#genIdea').value.trim(); if (!idea) return $('#genInfo').textContent = '아이디어를 먼저 적어 줘';
   $('#btnWrite').disabled = true; $('#genInfo').textContent = '✍️ 프롬프트 쓰는 중…';
   try {
-    const r = await GEN.write(e, idea, $('#genAspect').value);
+    const r = await GEN.write(e, idea, $('#genAspect').value, '', { charBlock: $('#charBlock').value.trim() });
     $('#genPrompt').value = r.prompt || ''; $('#genNude').checked = !!r.nudity && !e.sfw;
     if (e.id === 'nai') $('#genNeg').value = naiCompose('', $('#genNude').checked).negative;
-    $('#genInfo').textContent = '✓ ' + (r.note || '프롬프트 완성') + ' · ' + OR.costText(r.usage);
+    $('#genInfo').textContent = '✓ ' + (r.note || '프롬프트 완성') + ' · ' + r.model + ' · ' + OR.costText(r.usage);
   } catch (x) { $('#genInfo').textContent = '⚠️ ' + (x.message || x); }
   $('#btnWrite').disabled = false;
 }
+// 엔진별 최종 입력 만들기 (NAI 프리셋·캐릭터 블록·시리즈 seed·handheld vlog 규칙)
+function buildInput(e, prompt, extra = {}) {
+  const o = { aspect: $('#genAspect').value, dur: +$('#genDur').value || 5, seed: extra.seed ?? ($('#genSeed').value.trim() || undefined), strength: +$('#genStr').value || 0.6 };
+  const nude = extra.nudity ?? $('#genNude').checked, block = $('#charBlock').value.trim();
+  if (e.id === 'nai') { const c = naiCompose(prompt, nude, $('#genStyle').value, block); o.prompt = c.prompt; const neg = $('#genNeg').value.trim(); o.negative = neg ? (neg.includes('child, loli') ? neg : neg + ', ' + PRESET21.hard_stop) : c.negative; if (nude) o.negative = o.negative.replace(/\bfull nude,\s*/g, '').replace(/\bnaked,\s*/g, ''); }
+  else {
+    let p = prompt; if (block && e.kind === 'image' && !p.includes(block.slice(0, 30))) p = block + ', ' + p;
+    if ((e.kind === 'i2v' || e.kind === 't2v') && !(/handheld/i.test(p) && /vlog/i.test(p))) p += ', handheld vlog footage, phone camera held in one hand, natural slight shake';
+    o.prompt = e.kind === 'tts' ? p : p + (e.sfw ? '' : '. All characters are adults aged 21+.');
+  }
+  o.prompt = ENFORCER.add(o.prompt, e.kind);
+  return o;
+}
+async function addGenAsset(e, out, o) {
+  const isV = e.kind === 'i2v' || e.kind === 't2v';
+  if (e.kind === 'tts') { S.music = new File([out.blob], 'narration_' + Date.now() + '.mp3', { type: 'audio/mpeg' }); $('#musicInfo').textContent = '🔊 나레이션: ' + S.music.name + ' (배경음 칸에 들어감)'; return null; }
+  const ext = isV ? 'mp4' : (out.blob.type.includes('png') ? 'png' : out.blob.type.includes('webp') ? 'webp' : 'jpg');
+  const f = new File([out.blob], 'gen_' + e.id.replace(/[^a-z0-9]+/gi, '_').slice(0, 40) + '_' + Date.now() + '.' + ext, { type: isV ? 'video/mp4' : (out.blob.type || 'image/png') });
+  const asset = await loadAsset(f); asset.gen = { engine: e.id, prompt: o.prompt, cost: out.cost, meta: out.meta }; S.assets.push(asset); drawMedia(); estimate(); if (S.plan) drawTimeline();
+  const url = URL.createObjectURL(f);
+  $('#genOut').insertAdjacentHTML('afterbegin', '<div class="m">' + (isV ? '<video src="' + url + '" muted loop autoplay playsinline></video>' : '<img src="' + url + '">') + '<span>' + S.assets.length + '</span><a class="gdl" href="' + url + '" download="' + f.name + '" style="position:absolute;right:4px;bottom:4px;background:#000a;border-radius:6px;padding:0 6px;color:#fff">⬇</a></div>');
+  fillGenSrc(); return asset;
+}
 async function genGo() {
-  const e = GEN.find($('#genEngine').value); let prompt = $('#genPrompt').value.trim(), negative = $('#genNeg').value.trim();
-  if (!prompt) return $('#genInfo').textContent = '프롬프트가 비었어 (✍️ AI 프롬프트 쓰기를 눌러도 돼)';
-  const o = { aspect: $('#genAspect').value, dur: +$('#genDur').value || 5 };
-  if (e.id === 'nai') { const c = naiCompose(prompt, $('#genNude').checked); o.prompt = c.prompt; o.negative = negative ? (negative.includes('child, loli') ? negative : negative + ', ' + PRESET21.hard_stop) : c.negative; }
-  else o.prompt = prompt + (e.sfw ? '' : '. All characters are adults aged 21+.');
-  if (e.kind === 'i2v') { const a = S.assets[+$('#genSrc').value]; if (!a || a.type !== 'image') return $('#genInfo').textContent = '원본 그림을 골라 줘 (재료에 그림이 있어야 해)'; o.image = a.file; }
-  $('#btnGen').disabled = true; const t0 = Date.now(); $('#genInfo').textContent = `🎨 ${e.name} 생성 중…`;
+  const e = GEN.find($('#genEngine').value); let prompt = $('#genPrompt').value.trim();
+  if (!prompt && e.kind !== 'up') return $('#genInfo').textContent = '프롬프트가 비었어 (✍️ AI 프롬프트 쓰기를 눌러도 돼)';
+  const o = buildInput(e, prompt);
+  if (IMG_SRC_KINDS(e)) { const v = $('#genSrc').value, a = v === '' ? null : S.assets[+v]; if (a && a.type === 'image') o.image = a.file; else if (e.kind !== 'image' || e.needImage) return $('#genInfo').textContent = '원본 그림을 골라 줘 (재료에 그림이 있어야 해)'; }
+  if ($('#useRefs').checked && e.refs) o.refs = S.assets.filter(a => a.type === 'image' && a.ref).map(a => a.file).slice(0, 3);
+  $('#btnGen').disabled = true; const t0 = Date.now(); $('#genInfo').textContent = '🎨 ' + e.name + ' 생성 중…';
   try {
     const out = await GEN.run(e, o, t => $('#genInfo').textContent = '⏳ ' + t);
-    const isV = e.kind !== 'image', ext = isV ? 'mp4' : (out.blob.type.includes('png') ? 'png' : 'jpg');
-    const f = new File([out.blob], `gen_${e.id.replace(/[^a-z0-9]+/gi, '_')}_${Date.now()}.${ext}`, { type: isV ? 'video/mp4' : (out.blob.type || 'image/png') });
-    const asset = await loadAsset(f); asset.gen = { engine: e.id, prompt: o.prompt, cost: out.cost, meta: out.meta }; S.assets.push(asset); drawMedia(); estimate(); if (S.plan) drawTimeline();
-    const url = URL.createObjectURL(f);
-    $('#genOut').insertAdjacentHTML('afterbegin', `<div class="m">${isV ? `<video src="${url}" muted loop autoplay playsinline></video>` : `<img src="${url}">`}<span>${S.assets.length}</span><a class="gdl" href="${url}" download="${f.name}" style="position:absolute;right:4px;bottom:4px;background:#000a;border-radius:6px;padding:0 6px;color:#fff">⬇</a></div>`);
-    $('#genInfo').textContent = `✓ 완료 ${Math.round((Date.now() - t0) / 1000)}초 · $${out.cost.toFixed(3)} · 재료 ${S.assets.length}번으로 추가됨` + (out.meta && out.meta.nsfw_flag ? ' · (공급자 NSFW 표시)' : '');
-    window.__lastGen = { engine: e.id, cost: out.cost, type: f.type, size: f.size, name: f.name, prompt: o.prompt.slice(0, 4000), negative: o.negative || '' };
+    const asset = await addGenAsset(e, out, o);
+    let qa = '';
+    if ($('#orderCheck').checked && e.kind === 'image') { try { const q = await GEN.orderCheck(out.blob, prompt); qa = ' · 🛡 주문 검수 ' + (q.pass ? '통과' : '불합격') + ' ' + (q.score ?? '') + '/10' + (q.issues && q.issues.length ? ' (' + q.issues.join(', ') + ')' : ''); if (asset) asset.qa = q; } catch (x) { qa = ' · 🛡 검수 실패: ' + x.message; } }
+    $('#genInfo').textContent = '✓ 완료 ' + Math.round((Date.now() - t0) / 1000) + '초 · $' + out.cost.toFixed(3) + (asset ? ' · 재료 ' + S.assets.length + '번으로 추가됨' : '') + (out.meta && out.meta.seed != null ? ' · seed ' + out.meta.seed : '') + (out.meta && out.meta.nsfw_flag ? ' · (공급자 NSFW 표시)' : '') + qa;
+    window.__lastGen = { engine: e.id, cost: out.cost, type: out.blob.type, size: out.blob.size, prompt: (o.prompt || '').slice(0, 4000), negative: o.negative || '', meta: out.meta };
   } catch (x) { $('#genInfo').textContent = '⚠️ ' + (x.message || x); window.__lastGen = { error: String(x.message || x) }; }
-  $('#btnGen').disabled = false;
+  $('#btnGen').disabled = false; showSpend();
+}
+
+// ---------- 🧬 시리즈 (캐릭터 고정 + 같은 seed) → 영상 체인 → 이어붙이기 ----------
+async function seriesGo() {
+  const e = GEN.find($('#genEngine').value); if (!e || e.kind !== 'image') return say('ai', '시리즈는 🖼 그림 엔진을 골라야 해');
+  const lines = $('#seriesScenes').value.split('\n').map(s => s.trim()).filter(Boolean); if (!lines.length) return say('ai', '장면을 한 줄에 하나씩 적어 줘');
+  if (!$('#genSeed').value.trim()) { $('#genSeed').value = String(Math.floor(Math.random() * 2 ** 31)); store('vm_seed', $('#genSeed').value); }
+  const block = $('#charBlock').value.trim(), btn = $('#btnSeries'); btn.disabled = true;
+  try {
+    say('ai', '🧬 시리즈 ' + lines.length + '장 · ' + e.name + ' · seed ' + $('#genSeed').value + ' 고정' + (block ? ' · 캐릭터 블록 고정' : '') + ' — 프롬프트 쓰는 중…');
+    const w = await GEN.writeSeries(e, lines.map((l, i) => (i + 1) + '. ' + l).join('\n'), $('#genAspect').value, block);
+    let first = null; S.series = [];
+    for (let i = 0; i < lines.length; i++) {
+      const sc = w.scenes[i] || { prompt: lines[i] }, o = buildInput(e, sc.prompt, { nudity: !!sc.nudity && !e.sfw });
+      if (first && e.id !== 'nai' && e.i2i && !e.seed) o.refs = [first]; // seed가 없는 엔진은 1번 그림을 참고 그림으로 넣어 얼굴 고정
+      if (first && e.refs) o.refs = [first];
+      $('#genInfo').textContent = '🧬 ' + (i + 1) + '/' + lines.length + ' 생성 중…';
+      const out = await GEN.run(e, o, t => $('#genInfo').textContent = '🧬 ' + (i + 1) + '/' + lines.length + ' ⏳ ' + t);
+      const a = await addGenAsset(e, out, o); if (!first) { first = out.blob; a.ref = true; } S.series.push(S.assets.length - 1);
+    }
+    say('ai', '✓ 시리즈 ' + lines.length + '장 완료 (재료 ' + S.series.map(i => i + 1).join(', ') + '번) · ' + SPEND.text() + '\n이제 🎞 시리즈 전부 영상으로 → 🧩 이어붙이기 순서로 누르면 돼.');
+  } catch (x) { say('ai', '⚠️ 시리즈 실패: ' + (x.message || x)); }
+  btn.disabled = false; showSpend();
+}
+async function seriesToVideo() {
+  const e = GEN.find($('#seriesVideo').value); if (!e) return; const ids = (S.series && S.series.length ? S.series : S.assets.map((a, i) => a.type === 'image' ? i : -1).filter(i => i >= 0));
+  if (!ids.length) return say('ai', '영상으로 바꿀 그림이 없어'); const btn = $('#btnSeriesVid'); btn.disabled = true; S.seriesClips = [];
+  try {
+    for (const [k, i] of ids.entries()) {
+      const a = S.assets[i]; let p = $('#seriesMotion').value.trim() || 'subtle natural motion, soft breathing, hair moving gently, handheld vlog footage, phone camera slowly pushing in, keep face, outfit and pose consistent';
+      p = ENFORCER.add(p, 'i2v');
+      const o = { prompt: p + (/handheld/i.test(p) && /vlog/i.test(p) ? '' : ', handheld vlog footage'), aspect: $('#genAspect').value, dur: 5, image: a.file };
+      say('ai', '🎞 ' + (k + 1) + '/' + ids.length + ' (' + (i + 1) + '번 그림) → ' + e.name);
+      const out = await GEN.run(e, o, t => $('#genInfo').textContent = '🎞 ' + (k + 1) + '/' + ids.length + ' ⏳ ' + t);
+      await addGenAsset(e, out, o); S.seriesClips.push(S.assets.length - 1);
+    }
+    say('ai', '✓ 영상 ' + S.seriesClips.length + '개 완료 · ' + SPEND.text());
+  } catch (x) { say('ai', '⚠️ 영상 체인 멈춤: ' + (x.message || x)); }
+  btn.disabled = false; showSpend();
+}
+async function stitchClips() {
+  const ids = S.seriesClips && S.seriesClips.length ? S.seriesClips : S.assets.map((a, i) => a.type === 'video' ? i : -1).filter(i => i >= 0);
+  if (!ids.length) return say('ai', '이어붙일 영상 클립이 없어');
+  S.plan = normalize({ title: '이어붙이기', scenes: ids.map(i => ({ media: i, duration: S.assets[i].dur, motion: 'none', transition: 'fade', subtitle: '' })) }, 0);
+  drawTimeline(); await drawStill(0); say('ai', '🧩 클립 ' + ids.length + '개를 타임라인에 순서대로 넣었어 (' + R.total(S.plan).toFixed(1) + '초). 🎞 MP4 만들기를 누르면 하나로 합쳐져.');
+  $('#timeline').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ---------- 🖥 RunPod ----------
+async function podSweep() { if (!getKey('runpod')) return; try { const m = await POD.sweep(); if (m.length) say('ai', m.join('\n')); } catch (e) { } }
+async function podList() {
+  try { const m = await POD.list(); $('#podInfo').textContent = '잔액 $' + (+m.clientBalance).toFixed(2) + ' · 지금 시간당 $' + (+m.currentSpendPerHr).toFixed(3) + ' · 팟 ' + (m.pods || []).length + '개';
+    $('#podList').innerHTML = (m.pods || []).map(p => '<div class="row" style="align-items:center"><span style="flex:3">' + esc(p.name) + ' · ' + esc(p.id) + ' · ' + esc(p.desiredStatus) + ' · $' + p.costPerHr + '/h · ' + Math.round(((p.runtime || {}).uptimeInSeconds || 0) / 60) + '분</span><button class="ghost" data-pod="' + esc(p.id) + '" style="flex:0 0 auto">⏹ 종료</button></div>').join('') || '<p class="muted">켜진 팟 없음</p>';
+    $('#podList').querySelectorAll('[data-pod]').forEach(b => b.onclick = async () => { if (!confirm('팟 ' + b.dataset.pod + ' 를 종료(terminate)할까?')) return; try { await POD.stop(b.dataset.pod); podList(); } catch (e) { $('#podInfo').textContent = '⚠️ ' + e.message; } });
+  } catch (e) { $('#podInfo').textContent = '⚠️ ' + e.message; }
+}
+async function podStart() {
+  const min = Math.max(5, Math.min(120, +$('#podMin').value || 20));
+  if (!confirm('RunPod GPU 팟을 켤까? 최대 $' + (POD.MAXRATE * min / 60).toFixed(2) + ' (시간당 $' + POD.MAXRATE + ' 이하 GPU만) · ' + min + '분 뒤 자동 종료')) return;
+  $('#podInfo').textContent = '켜는 중…';
+  try { const p = await POD.start({ minutes: min, useVolume: $('#podVol').checked }); S.pod = p.id; $('#podId').value = p.id; $('#podInfo').textContent = '✓ ' + p.gpu + ' $' + p.costPerHr + '/h · ' + p.id + ' · ' + min + '분 뒤 자동 종료. ComfyUI가 뜨는 데 몇 분 걸려'; podList(); }
+  catch (e) { $('#podInfo').textContent = '⚠️ ' + e.message; }
+}
+async function podGen() {
+  const id = $('#podId').value.trim(); if (!id) return $('#podInfo').textContent = '팟 ID가 필요해';
+  try {
+    const list = await POD.ckpts(id); const ck = $('#podCkpt'); if (!ck.value) { ck.innerHTML = list.map(x => '<option>' + esc(x) + '</option>').join(''); }
+    const prompt = $('#genPrompt').value.trim(); if (!prompt) return $('#podInfo').textContent = '위 생성 칸에 프롬프트를 먼저 써 줘';
+    const out = await POD.gen(id, { prompt, aspect: $('#genAspect').value, seed: $('#genSeed').value.trim(), ckpt: ck.value || list[0] }, t => $('#podInfo').textContent = '⏳ ' + t);
+    await addGenAsset({ id: 'runpod', kind: 'image' }, { ...out, cost: 0 }, { prompt }); $('#podInfo').textContent = '✓ ComfyUI 그림 완료 (' + out.meta.model + ')';
+  } catch (e) { $('#podInfo').textContent = '⚠️ ' + e.message; }
+}
+
+// ---------- 🤖 자동 최신 모델 ----------
+async function loadModels(force) {
+  $('#autoModel').textContent = '🔄 OpenRouter 모델 목록 확인 중…';
+  try { const s = await MODELS.load(force); addOrImageEngines(s); initGen(); $('#autoModel').textContent = MODELS.label(); estimate(); }
+  catch (e) { $('#autoModel').textContent = '⚠️ 모델 목록 실패: ' + e.message + ' — 대체 목록(' + MODELS.FALLBACK[0] + ')으로 씀'; }
 }
 
 init();
